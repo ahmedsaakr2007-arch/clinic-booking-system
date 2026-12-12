@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}لوحة العيادة — {{ ar_date(day) }}{% endblock %}
+{% block content %}
+<section>
+  <div class="wrap">
+    <div class="board-head">
+      <div>
+        <p class="eyebrow">لوحة العيادة</p>
+        <h2>{{ ar_date(day) }}</h2>
+      </div>
+      <div class="daynav">
+        <a class="btn btn-ghost btn-sm" href="{{ url_for('staff_board', day=prev.isoformat()) }}">اليوم السابق</a>
+        <a class="btn btn-ghost btn-sm" href="{{ url_for('staff_board') }}">النهارده</a>
+        <a class="btn btn-ghost btn-sm" href="{{ url_for('staff_board', day=nxt.isoformat()) }}">اليوم التالي</a>
+        <form method="post" action="{{ url_for('staff_logout') }}" style="display:inline">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <button class="btn btn-ghost btn-sm" type="submit">خروج</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><b>{{ counts.total }}</b><span>إجمالي المواعيد</span></div>
+      <div class="stat"><b>{{ counts.waiting }}</b><span>في انتظار التأكيد</span></div>
+      <div class="stat"><b>{{ counts.confirmed }}</b><span>مؤكد</span></div>
+      <div class="stat"><b>{{ counts.attended }}</b><span>حضر</span></div>
+      <div class="stat"><b>{{ counts.cancelled }}</b><span>ملغي / لم يحضر</span></div>
+    </div>
+
+    {% for d in doctors %}
+      {% if closed.get(d.id) %}
+      <p class="closed-note">العيادة مقفولة النهارده عند {{ d.name_ar }}: {{ closed[d.id] or 'إغلاق يوم' }}</p>
+      {% endif %}
+    {% endfor %}
+
+    <h3 style="margin-top:26px;font-size:18px">المواعيد</h3>
+    {% set rows = appts %}
+    {% if rows %}
+      {% for a in rows %}
+      <div class="appt">
+        <div class="appt-top">
+          <span class="appt-time">{{ a.slot_start[11:] }}</span>
+          <span class="appt-name">{{ a.patient_name }}</span>
+          <span class="status {{ a.status }}">{{ STATUS_AR[a.status] }}</span>
+        </div>
+        <div class="appt-meta">{{ a.patient_phone }} · {{ a.doctor_name }} — {{ a.specialty_name }}</div>
+        {% if a.note %}<div class="appt-meta" style="direction:rtl;unicode-bidi:plaintext">ملاحظة: {{ a.note }}</div>{% endif %}
+        {% if a.cancel_reason %}<div class="appt-meta" style="direction:rtl;unicode-bidi:plaintext">{{ a.cancel_reason }}</div>{% endif %}
+        <div class="appt-actions">
+          {% if a.status == 'booked' %}
+          <form method="post" action="{{ url_for('staff_action', appt_id=a.id, action='confirm') }}">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <input type="hidden" name="back" value="{{ url_for('staff_board', day=day.isoformat()) }}">
+            <button class="btn btn-sm" type="submit">تأكيد</button>
+          </form>
+          {% endif %}
+          {% if a.status in ('booked', 'confirmed') %}
+          <a class="btn btn-brass btn-sm" href="{{ url_for('staff_visit', appt_id=a.id) }}">تسجيل حضور وزيارة</a>
+          <form method="post" action="{{ url_for('staff_action', appt_id=a.id, action='no_show') }}">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <input type="hidden" name="back" value="{{ url_for('staff_board', day=day.isoformat()) }}">
+            <button class="btn btn-ghost btn-sm" type="submit">لم يحضر</button>
+          </form>
+          <form method="post" action="{{ url_for('staff_action', appt_id=a.id, action='cancel') }}">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <input type="hidden" name="back" value="{{ url_for('staff_board', day=day.isoformat()) }}">
+            <button class="btn btn-ghost btn-sm" type="submit">إلغاء</button>
+          </form>
+          {% endif %}
+          {% if a.visit_id %}
+          <a class="btn btn-ghost btn-sm" href="{{ url_for('staff_visit', appt_id=a.id) }}">الزيارة</a>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    {% else %}
+      <p class="hint" style="margin-top:12px">مفيش مواعيد في اليوم ده.</p>
+    {% endif %}
+
+    <details>
+      <summary>إغلاق يوم لطبيب</summary>
+      <p class="hint">إغلاق اليوم بيمنع أي حجز جديد فيه، وبيغيّر حالة المواعيد اللي لسه ما اتأكدتش إلى ملغي.</p>
+      <form method="post" action="{{ url_for('staff_close_day') }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="day" value="{{ day.isoformat() }}">
+        <label for="cd">الطبيب</label>
+        <select id="cd" name="doctor_id" required>
+          {% for d in doctors %}<option value="{{ d.id }}">{{ d.name_ar }} — {{ d.specialty_name }}</option>{% endfor %}
+        </select>
+        <label for="cr">السبب</label>
+        <input id="cr" name="reason" type="text" placeholder="مثلًا: ظرف طارئ">
+        <p style="margin-top:14px"><button class="btn btn-sm" type="submit">إغلاق اليوم</button></p>
+      </form>
+    </details>
+  </div>
+</section>
+{% endblock %}

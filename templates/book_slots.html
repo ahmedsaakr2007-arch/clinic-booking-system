@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}مواعيد {{ doctor.name_ar }} | ضوء وهدوء{% endblock %}
+{% block content %}
+<section class="book-page">
+  <div class="wrap">
+    <p class="eyebrow">خطوة ٣ من ٣</p>
+    <h2>{{ doctor.name_ar }}</h2>
+    <p class="sub">{{ doctor.title_ar }} — {{ doctor.specialty_name }} · <span class="pill">{{ doctor.fee }} جنيه</span>
+      <span class="pill">{{ doctor.minutes }} دقيقة</span></p>
+    <p class="notice-line">ده نظام حجز للعرض. العيادة مش حقيقية، ومفيش كشف أو دفع.</p>
+
+    {% if errors %}
+    <ul class="errors" style="margin-top:16px">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+    {% endif %}
+
+    <div class="days" role="tablist" aria-label="أيام العمل">
+      {% for d in days %}
+      <a class="day" href="{{ url_for('book_doctor', doctor_id=doctor.id, day=d.isoformat()) }}"
+         {% if d == day %}aria-current="true"{% endif %}>
+        {{ ar_date(d).split('،')[0] }}<b>{{ d.day }}</b>
+      </a>
+      {% endfor %}
+    </div>
+
+    <h3 style="margin-top:20px;font-size:17px">{{ ar_date(day) }}</h3>
+    {% if closed %}
+      <p class="closed-note">العيادة مقفولة اليوم ده: {{ closed.reason or 'إغلاق يوم' }}. اختار يوم تاني.</p>
+    {% endif %}
+
+    {% set free = slots | selectattr('state', 'equalto', 'free') | list %}
+    <form method="post" action="{{ url_for('book_submit', doctor_id=doctor.id) }}" class="form-card" data-requires-slot="1">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <label>الميعاد المتاح</label>
+      {% if free %}
+      <div class="slots">
+        {% for s in slots %}
+        <label class="slot is-{{ s.state }}">
+          <input type="radio" name="slot" value="{{ s.start.strftime('%Y-%m-%d %H:%M') }}"
+                 {% if form and form.slot == s.start.strftime('%Y-%m-%d %H:%M') %}checked{% endif %}
+                 {% if s.state != 'free' %}disabled{% endif %} required>
+          <span>{{ s.label }}
+            {% if s.state == 'taken' %}<small>محجوز</small>{% endif %}
+            {% if s.state == 'past' %}<small>فات</small>{% endif %}
+          </span>
+        </label>
+        {% endfor %}
+      </div>
+      <p class="hint">المواعيد اللي عليها خط محجوزة أو فاتت، ومش بتتقبل.</p>
+      {% else %}
+      <p class="hint">مفيش مواعيد فاضية في اليوم ده. اختار يوم تاني من فوق.</p>
+      {% endif %}
+
+      <p class="hint" style="margin-top:18px">اكتب اسم ورقم من عندك، مش بياناتك الحقيقية — اللي بتكتبه بيتسجل مع الحجز في قاعدة البيانات.</p>
+      <label for="name">الاسم بالكامل</label>
+      <input id="name" name="name" type="text" required minlength="3" placeholder="محمد أحمد"
+             value="{{ form.name if form else '' }}">
+      <label for="phone">رقم الموبايل</label>
+      <input id="phone" name="phone" type="tel" required inputmode="numeric" placeholder="01xxxxxxxxx"
+             value="{{ form.phone if form else '' }}">
+      <p class="hint">رقم مصري ١١ رقم يبدأ بـ 010 أو 011 أو 012 أو 015.</p>
+      <label for="note">ملاحظة للعيادة (اختياري)</label>
+      <textarea id="note" name="note" placeholder="مثلًا: متابعة ضغط">{{ form.note if form else '' }}</textarea>
+
+      <p style="margin-top:18px">
+        <button class="btn" type="submit" data-slot-submit {% if not free %}disabled{% endif %}>تأكيد الحجز</button>
+        <a class="btn btn-ghost" href="{{ url_for('book_specialty', slug=doctor.specialty_slug) }}">رجوع</a>
+      </p>
+      <p class="hint">السعر والمدة قيم معروضة في النظام، ومفيش دفع هنا.</p>
+    </form>
+  </div>
+</section>
+{% endblock %}

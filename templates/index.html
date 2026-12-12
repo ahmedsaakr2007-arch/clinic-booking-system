@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero">
+  <div class="wrap hero-in">
+    <div>
+    <p class="eyebrow">ست تخصصات في مكان واحد</p>
+    <h1>رعاية طبية هادئة، ومواعيد تحترم وقتك.</h1>
+    <p class="lead">كشف عام وأطفال وأسنان وتحاليل وتغذية وجلدية، بمواعيد صباحية ومسائية، وسعر الكشف معلن قبل ما تحجز.
+      الحجز أونلاين على ميعاد محدد، ومفيش اتنين ياخدوا نفس الميعاد.</p>
+    <p class="notice-line">ده نظام حجز للعرض. العيادة مش حقيقية، ومفيش كشف أو دفع.</p>
+    <div class="hero-actions">
+      <a class="btn" href="{{ url_for('book_start') }}">احجز موعدك</a>
+      <a class="btn btn-ghost" href="#prices">شوف الأسعار</a>
+    </div>
+    <div class="hero-facts">
+      <div><b>المواعيد</b>كل يوم، صباحية ومسائية</div>
+      <div><b>الحجز</b>ميعاد محدد مسبقًا</div>
+      <div><b>السعر</b>معلن قبل الحجز</div>
+    </div>
+    </div>
+    <aside class="book-card">
+      <h2>احجز موعدك</h2>
+      <p class="hint">اختار التخصص، وبعدها الدكتور واليوم والميعاد.</p>
+      <ul>
+        {% for s in specs %}
+        <li><a href="{{ url_for('book_specialty', slug=s.slug) }}">{{ s.name_ar }}<span>←</span></a></li>
+        {% endfor %}
+      </ul>
+      <p style="margin-top:14px"><a class="btn" href="{{ url_for('book_start') }}" style="width:100%">ابدأ الحجز</a></p>
+      <p class="hint" style="text-align:center">مفيش دفع في النظام، والسعر للعرض.</p>
+    </aside>
+  </div>
+</section>
+
+<section id="services">
+  <div class="wrap">
+    <h2>التخصصات والخدمات</h2>
+    <p class="sub">كل خدمة بخطة مكتوبة، وسعر معلن، وميعاد محدد قبل ما تبدأ. اختار التخصص تشوف الأطباء والمواعيد المتاحة.</p>
+    <div class="grid cards three">
+      {% for s in specs %}
+      <a class="card" href="{{ url_for('book_specialty', slug=s.slug) }}">
+        <h3>{{ s.name_ar }}</h3>
+        <p>{{ s.blurb_ar }}</p>
+        <p class="meta">اعرف المواعيد المتاحة ←</p>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section id="prices" class="alt">
+  <div class="wrap">
+    <h2>أسعار معلنة قبل الحجز</h2>
+    <p class="sub">الأسعار والمدة زي ما النظام بيعرضها، ومفيش دفع في النظام.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>الخدمة</th><th>المدة</th><th>السعر</th></tr></thead>
+        <tbody>
+          <tr><td>الكشف العام<br><span class="hint">كشف كامل وخطة مكتوبة</span></td><td>٢٥ دقيقة</td><td class="price">٢٥٠ جنيه</td></tr>
+          <tr><td>كشف تخصصي<br><span class="hint">أطفال أو جلدية أو أسنان، وتقرير مكتوب</span></td><td>٣٥ دقيقة</td><td class="price">٣٥٠ جنيه</td></tr>
+          <tr><td>متابعة<br><span class="hint">خلال ١٤ يوم من الكشف</span></td><td>١٥ دقيقة</td><td class="price">١٠٠ جنيه</td></tr>
+          <tr><td>تحاليل معملية<br><span class="hint">سحب العينات داخل العيادة، والنتائج بتتسلم من العيادة</span></td><td>٢٠ دقيقة</td><td class="price">من ٢٠٠ جنيه</td></tr>
+          <tr><td>جلسة تغذية علاجية<br><span class="hint">خطة غذائية مكتوبة على تحاليلك</span></td><td>٣٠ دقيقة</td><td class="price">٣٠٠ جنيه</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>إزاي تحجز</h2>
+    <div class="steps">
+      <div class="step"><b>٠١</b><strong>اختار التخصص والدكتور</strong><p class="hint">تشوف الأطباء المتاحين في التخصص، والسعر والمدة.</p></div>
+      <div class="step"><b>٠٢</b><strong>اختار اليوم والميعاد</strong><p class="hint">المواعيد المحجوزة بتظهر مقفولة، فمش هتقدر تختارها.</p></div>
+      <div class="step"><b>٠٣</b><strong>سجّل بياناتك</strong><p class="hint">الاسم ورقم الموبايل، وتاخد كود حجز تتابع بيه الموعد.</p></div>
+    </div>
+    <div class="hero-actions"><a class="btn btn-brass" href="{{ url_for('book_start') }}">ابدأ الحجز</a></div>
+  </div>
+</section>
+
+<section id="visit" class="alt">
+  <div class="wrap">
+    <h2>أسئلة عن النظام</h2>
+    <p class="hint">النظام ده للعرض، ومش بديل عن الطبيب. لو في حالة طارئة، اتوجّه لأقرب مستشفى.</p>
+    <details id="faq">
+      <summary>أسئلة قبل ما تبدأ</summary>
+      <p class="hint"><strong>هل الحجز بيتأكد على طول؟</strong> النظام بيسجل الميعاد في قاعدة البيانات فورًا،
+        ولو حد حجز نفس الميعاد في نفس اللحظة، النظام بيرفض الحجز التاني. تقدر تتابع الحجز بكود الحجز.</p>
+      <p class="hint"><strong>أقدر أغيّر الميعاد؟</strong> أيوه، بتلغي الحجز من صفحة الموعد وبيبقى الميعاد متاح تاني.</p>
+      <p class="hint"><strong>إيه اللي بيتسجل عني؟</strong> الاسم ورقم الموبايل والملاحظة اللي بتكتبها،
+        وبيتسجلوا مع الحجز في قاعدة البيانات. اكتب بيانات من عندك، مش بياناتك الحقيقية.</p>
+    </details>
+  </div>
+</section>
+{% endblock %}

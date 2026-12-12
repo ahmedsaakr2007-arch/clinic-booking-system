@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ spec.name_ar }} | ضوء وهدوء{% endblock %}
+{% block content %}
+<section>
+  <div class="wrap">
+    <p class="eyebrow">خطوة ٢ من ٣</p>
+    <h2>{{ spec.name_ar }}</h2>
+    <p class="sub">{{ spec.blurb_ar }}</p>
+    <p class="notice-line">ده نظام حجز للعرض. العيادة مش حقيقية، ومفيش كشف أو دفع.</p>
+    {% if doctors %}
+    <div class="grid cards">
+      {% for d in doctors %}
+      <a class="card" href="{{ url_for('book_doctor', doctor_id=d.id) }}">
+        <h3>{{ d.name_ar }}</h3>
+        <p>{{ d.title_ar }} — {{ d.bio_ar }}</p>
+        <p class="meta">
+          <span class="pill">{{ d.fee }} جنيه</span>
+          <span class="pill">{{ d.minutes }} دقيقة</span>
+        </p>
+        <p class="meta">شوف المواعيد المتاحة ←</p>
+      </a>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="hint">مفيش أطباء متاحين في التخصص ده حاليًا.</p>
+    {% endif %}
+    <p style="margin-top:18px"><a class="btn btn-ghost btn-sm" href="{{ url_for('book_start') }}">رجوع للتخصصات</a></p>
+  </div>
+</section>
+{% endblock %}

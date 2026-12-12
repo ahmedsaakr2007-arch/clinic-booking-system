@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}الميعاد اتحجز للتو | ضوء وهدوء{% endblock %}
+{% block content %}
+<section>
+  <div class="wrap">
+    <p class="eyebrow">الحجز ما تمّش</p>
+    <h2>الميعاد ده اتحجز قبل ثانية</h2>
+    <p class="sub">
+      ميعاد <strong>{{ slot.strftime('%H:%M') }}</strong> يوم <strong>{{ ar_date(day) }}</strong>
+      مع <strong>{{ doctor.name_ar }}</strong> اتحجز في نفس اللحظة اللي كنت بتحجز فيها.
+      النظام رفض الحجز المكرر، فمفيش موعدين على نفس الميعاد.
+    </p>
+    <div class="form-card">
+      <h3 style="font-size:16px">المواعيد الفاضية في نفس اليوم</h3>
+      {% set free = slots | selectattr('state', 'equalto', 'free') | list %}
+      {% if free %}
+      <div class="slots">
+        {% for s in free[:12] %}
+        <a class="slot" href="{{ url_for('book_doctor', doctor_id=doctor.id, day=day.isoformat()) }}">
+          <span>{{ s.label }}</span>
+        </a>
+        {% endfor %}
+      </div>
+      <p class="hint">اختار من المواعيد الفاضية، أو جرّب يوم تاني.</p>
+      {% else %}
+      <p class="hint">مفيش مواعيد فاضية في اليوم ده. اختار يوم تاني.</p>
+      {% endif %}
+      <p style="margin-top:18px">
+        <a class="btn" href="{{ url_for('book_doctor', doctor_id=doctor.id, day=day.isoformat()) }}">رجوع للمواعيد</a>
+        <a class="btn btn-ghost" href="{{ url_for('book_specialty', slug=doctor.specialty_slug) }}">أطباء تانيين</a>
+      </p>
+    </div>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}موعدك | ضوء وهدوء{% endblock %}
+{% block content %}
+<section>
+  <div class="wrap">
+    {% if fresh %}<p class="eyebrow">تم الحجز</p><h2>موعدك اتسجل</h2>
+      <p class="notice-line">الميعاد اتسجل في نظام الحجز للعرض. ده مش موعد طبي، ومفيش عيادة هتأكده.</p>
+      <p class="sub">احتفظ بالكود ده، بتتابع بيه الموعد وبتلغي بيه لو احتجت.</p>
+    {% else %}<h2>تفاصيل الموعد</h2>
+      <p class="notice-line">ده نظام حجز للعرض. العيادة مش حقيقية، ومفيش كشف أو دفع.</p>{% endif %}
+
+    <div class="ticket">
+      <span class="ticket-code">{{ a.code }}</span>
+      <p class="hint">لو قفلت الصفحة، ترجع لموعدك من صفحة <a href="{{ url_for('lookup') }}">موعدي</a> بالكود ده.</p>
+      <p style="margin-top:12px"><span class="status {{ a.status }}">{% if a.status in ('booked', 'confirmed') %}متسجل في النظام{% else %}{{ STATUS_AR[a.status] }}{% endif %}</span></p>
+      <div class="kv">
+        <div><b>الطبيب</b>{{ a.doctor_name }} — {{ a.title_ar }}</div>
+        <div><b>التخصص</b>{{ a.specialty_name }}</div>
+        <div><b>اليوم</b>{{ ar_date(slot.date()) }}</div>
+        <div><b>الميعاد</b>{{ slot.strftime('%H:%M') }} ({{ a.minutes }} دقيقة)</div>
+        <div><b>الموبايل</b><span dir="ltr">{{ a.patient_phone|mask_phone }}</span></div>
+        <div><b>السعر</b>{{ a.fee }} جنيه (قيمة معروضة في النظام، مفيش دفع)</div>
+      </div>
+
+      {% if a.status in ('booked', 'confirmed') %}
+      <form method="post" action="{{ url_for('ticket_cancel', code=a.code) }}" style="margin-top:18px"
+            data-confirm="متأكد إنك عايز تلغي الموعد؟">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <button class="btn btn-ghost btn-sm" type="submit">إلغاء الموعد</button>
+      </form>
+      {% endif %}
+
+      {% if a.status == 'cancelled' and a.cancel_reason %}
+      <p class="hint" style="margin-top:14px">سبب الإلغاء: {{ a.cancel_reason }}</p>
+      {% endif %}
+    </div>
+
+    <p style="margin-top:18px"><a class="btn btn-ghost btn-sm" href="{{ url_for('book_start') }}">احجز موعد تاني</a></p>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}اختار التخصص | ضوء وهدوء{% endblock %}
+{% block content %}
+<section>
+  <div class="wrap">
+    <p class="eyebrow">خطوة ١ من ٣</p>
+    <h2>اختار التخصص</h2>
+    <p class="sub">كل تخصص بيوضح الأطباء المتاحين وسعر الكشف ومدة الموعد.</p>
+    <p class="notice-line">ده نظام حجز للعرض. العيادة مش حقيقية، ومفيش كشف أو دفع.</p>
+    <div class="grid cards three">
+      {% for s in specs %}
+      <a class="card" href="{{ url_for('book_specialty', slug=s.slug) }}">
+        <h3>{{ s.name_ar }}</h3>
+        <p>{{ s.blurb_ar }}</p>
+        <p class="meta">{{ counts.get(s.id, 0) }} طبيب متاح ←</p>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endblock %}

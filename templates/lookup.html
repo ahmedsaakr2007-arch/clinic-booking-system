@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}موعدي | ضوء وهدوء{% endblock %}
+{% block content %}
+<section>
+  <div class="wrap" style="max-width:520px">
+    <p class="eyebrow">متابعة موعد</p>
+    <h2>موعدي</h2>
+    <p class="sub">لو قفلت صفحة التأكيد، اكتب كود الحجز اللي ظهر لك في آخر الحجز (٦ حروف وأرقام) وهتشوف تفاصيل موعدك.</p>
+    {% if error %}<ul class="errors" style="margin-top:14px"><li>{{ error }}</li></ul>{% endif %}
+    <form method="post" class="form-card">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <label for="code">كود الحجز</label>
+      <input id="code" name="code" type="text" required autocomplete="off" spellcheck="false"
+             placeholder="5T3N3G" value="{{ code }}" style="direction:ltr;text-align:center;letter-spacing:3px;font-size:20px">
+      <p class="hint">الكود بيظهر على شاشة التأكيد في آخر الحجز. مفيش رسالة بتتبعت، فاحتفظ بيه.</p>
+      <p style="margin-top:16px"><button class="btn" type="submit">افتح الموعد</button></p>
+    </form>
+  </div>
+</section>
+{% endblock %}

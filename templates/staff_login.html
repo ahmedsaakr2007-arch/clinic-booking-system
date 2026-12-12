@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}دخول العيادة | ضوء وهدوء{% endblock %}
+{% block content %}
+<section>
+  <div class="wrap" style="max-width:460px">
+    <h2>دخول لوحة العيادة</h2>
+    <p class="sub">الصفحة دي للفريق بس: تأكيد المواعيد، تسجيل الحضور والزيارات، وإغلاق اليوم.</p>
+    {% if not_configured %}
+    <ul class="errors" style="margin-top:14px"><li>لوحة العيادة مش متظبطة على السيرفر ده: مفيش كلمة سر للإدارة متسجلة، والدخول مقفول.</li></ul>
+    <p class="hint">ده مقصود: نسخة العيادة الحقيقية بتتظبط بكلمة سر من إعدادات السيرفر، ومفيش كلمة سر افتراضية في الكود.</p>
+    {% else %}
+    {% if error %}<ul class="errors" style="margin-top:14px"><li>{{ error }}</li></ul>{% endif %}
+    <form method="post" class="form-card">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <label for="u">اسم المستخدم</label>
+      <input id="u" name="username" type="text" required autocomplete="username" value="staff">
+      <label for="p">كلمة السر</label>
+      <input id="p" name="password" type="password" required autocomplete="current-password">
+      <p style="margin-top:16px"><button class="btn" type="submit">دخول</button></p>
+      {% if demo_mode %}<p class="hint">بيانات الدخول: <bdi dir="ltr"><strong>staff</strong> / <strong>clinic2026</strong></bdi></p>{% endif %}
+    </form>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

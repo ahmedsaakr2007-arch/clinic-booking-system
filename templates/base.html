@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data:; font-src https://fonts.gstatic.com; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}ضوء وهدوء | حجز مواعيد العيادة{% endblock %}</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%230B241C'/><path d='M20 40V24h6v10h12V24h6v16z' fill='%23BE9A56'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+<script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="{{ url_for('index') }}">
+      <i aria-hidden="true">ض</i>
+      <span><b>ضوء وهدوء</b><small>نظام حجز مواعيد للعرض</small></span>
+    </a>
+    <nav class="nav">
+      <a href="{{ url_for('index') }}#services">الخدمات</a>
+      <a href="{{ url_for('index') }}#prices">الأسعار</a>
+      <a href="{{ url_for('book_start') }}">الحجز</a>
+      <a href="{{ url_for('lookup') }}">موعدي</a>
+      <a class="staff-link" href="{{ url_for('staff_board') }}">دخول العيادة</a>
+    </nav>
+    <a class="btn btn-sm" href="{{ url_for('book_start') }}">احجز موعدك</a>
+  </div>
+</header>
+
+{% with msgs = get_flashed_messages() %}
+  {% if msgs %}<div class="wrap flashes">{% for m in msgs %}<p class="flash">{{ m }}</p>{% endfor %}</div>{% endif %}
+{% endwith %}
+
+<main>
+{% block content %}{% endblock %}
+</main>
+
+<footer class="site-foot">
+  <div class="wrap foot-in">
+    <div>
+      <b>ضوء وهدوء</b>
+      <p>نظام حجز مواعيد للعرض: بتختار التخصص والطبيب واليوم والميعاد، والحجز بيتسجل في قاعدة البيانات. العيادة مش حقيقية، ومفيش كشف أو دفع.</p>
+    </div>
+    <div>
+      <b>روابط</b>
+      <p><a href="{{ url_for('book_start') }}">حجز موعد</a> · <a href="{{ url_for('staff_board') }}">لوحة العيادة</a> · <a href="{{ url_for('index') }}#faq">الأسئلة الشائعة</a></p>
+    </div>
+  </div>
+  <div class="wrap foot-note">© ٢٠٢٦ ضوء وهدوء — نظام حجز مواعيد للعرض.</div>
+</footer>
+</body>
+</html>

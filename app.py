@@ -18,7 +18,13 @@ from flask import (Flask, abort, flash, redirect, render_template, request,
 import db
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("CLINIC_SECRET", "clinic-demo-secret-not-for-production")
+_secret = os.environ.get("CLINIC_SECRET")
+if not _secret:
+    raise RuntimeError(
+        "CLINIC_SECRET is not set. The app refuses to start with a secret written "
+        "in the source; set CLINIC_SECRET in the environment (or in the host's WSGI file)."
+    )
+app.secret_key = _secret
 
 # Staff access. The demo login exists only when the deployment says it is a demo
 # (CLINIC_DEMO_MODE=1). Anywhere else there is no default password at all: with
@@ -26,7 +32,7 @@ app.secret_key = os.environ.get("CLINIC_SECRET", "clinic-demo-secret-not-for-pro
 # back to a password everybody can read in the source.
 DEMO_MODE = os.environ.get("CLINIC_DEMO_MODE", "").strip() == "1"
 STAFF_USER = os.environ.get("CLINIC_STAFF_USER", "staff")
-STAFF_PASSWORD = os.environ.get("CLINIC_STAFF_PASSWORD") or ("clinic2026" if DEMO_MODE else "")
+STAFF_PASSWORD = os.environ.get("CLINIC_STAFF_PASSWORD", "")
 
 WEEKDAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
 MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",

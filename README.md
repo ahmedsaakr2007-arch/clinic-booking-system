@@ -10,10 +10,27 @@
 
 ```bash
 pip install -r requirements.txt
+CLINIC_SECRET="$(python3 -c 'import secrets;print(secrets.token_urlsafe(32))')" \
+CLINIC_STAFF_PASSWORD="كلمة-سر-تختارها" \
 python3 app.py            # http://127.0.0.1:5000
 ```
 
-متغيرات اختيارية: `CLINIC_DB` (مسار قاعدة البيانات)، `CLINIC_SECRET`، `CLINIC_STAFF_USER` (افتراضي staff)، `CLINIC_STAFF_PASSWORD` (افتراضي demo1234).
+متغيرات مطلوبة:
+
+- `CLINIC_SECRET`: مفتاح جلسات Flask. التطبيق بيرفض يشتغل من غيره، ومفيش أي مفتاح مكتوب في الكود.
+- `CLINIC_STAFF_PASSWORD`: كلمة سر لوحة العيادة. من غيرها لوحة العيادة مقفولة تمامًا (بترجع 503 على صفحة الدخول).
+
+متغيرات اختيارية: `CLINIC_DB` (مسار قاعدة البيانات)، `CLINIC_STAFF_USER` (افتراضي staff)، و `CLINIC_LOOKUP_WINDOW` / `CLINIC_LOOKUP_MAX` (حد محاولات كود الحجز).
+
+### نشر نسخة تجريبية
+
+وضع الديمو مش بيتفتح لوحده، ولا فيه كلمة سر أو مفتاح مكتوبين في الكود. أي نشر تجريبي لازم يحدد بنفسه في بيئة التشغيل:
+
+- `CLINIC_DEMO_MODE=1` لتشغيل وضع الديمو.
+- `CLINIC_STAFF_PASSWORD` لكلمة سر لوحة العيادة.
+- `CLINIC_SECRET` لمفتاح الجلسات.
+
+من غير `CLINIC_STAFF_PASSWORD` لوحة العيادة بتفضل مقفولة، ومن غير `CLINIC_SECRET` التطبيق مش بيقوم أصلًا.
 
 ## منع الحجز المزدوج
 
@@ -26,13 +43,6 @@ CREATE UNIQUE INDEX ux_appointments_live_slot
 ```
 
 أول حجز على ميعاد بيتسجل. أي محاولة تانية على نفس الميعاد بترجع `sqlite3.IntegrityError`، والتطبيق بيحوّلها لصفحة عادية (HTTP 409) بتقول للمريض إن الميعاد اتاخد وتعرض أقرب المواعيد الفاضية. الإلغاء أو «لم يحضر» بيفكّوا القيد ويرجّعوا الميعاد متاح.
-
-## الاختبارات
-
-```bash
-python3 tests/e2e.py http://127.0.0.1:5000 clinic.db   # حجز، رفض مكرر، لوحة، سباق متزامن، قيد القاعدة
-python3 tests/browser_proof.py http://127.0.0.1:5000   # نفس السيناريو من متصفح حقيقي (لقطات في /downloads)
-```
 
 ## حدود النموذج
 

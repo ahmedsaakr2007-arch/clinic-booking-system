@@ -1,0 +1,15 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  ci:
+    uses: ahmedsaakr2007-arch/dev-standards/.github/workflows/ci-python.yml@main
+    with:
+      profile: legacy
+      requirements: requirements.txt
+      run-tests: false
+      test-command: 
+      smoke-env: "CLINIC_SECRET=x,CLINIC_STAFF_PASSWORD=y"

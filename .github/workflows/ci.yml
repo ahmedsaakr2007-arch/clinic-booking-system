@@ -10,6 +10,6 @@ jobs:
     with:
       profile: legacy
       requirements: requirements.txt
-      run-tests: false
-      test-command: 
+      run-tests: true
+      test-command: python -m pytest tests -q
       smoke-env: "CLINIC_SECRET=x,CLINIC_STAFF_PASSWORD=y"

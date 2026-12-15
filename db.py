@@ -41,12 +41,16 @@ CREATE TABLE IF NOT EXISTS appointments (
   patient_name  TEXT NOT NULL,
   patient_phone TEXT NOT NULL,
   note          TEXT NOT NULL DEFAULT '',
+  patient_name_enc  TEXT NOT NULL DEFAULT '',
+  patient_phone_enc TEXT NOT NULL DEFAULT '',
+  note_enc          TEXT NOT NULL DEFAULT '',
   status        TEXT NOT NULL DEFAULT 'booked'
                 CHECK (status IN ('booked','confirmed','attended','cancelled','no_show')),
   code          TEXT NOT NULL UNIQUE,
   created_at    TEXT NOT NULL,
   updated_at    TEXT NOT NULL,
-  cancel_reason TEXT NOT NULL DEFAULT ''
+  cancel_reason TEXT NOT NULL DEFAULT '',
+  cancel_reason_enc TEXT NOT NULL DEFAULT ''
 );
 
 -- The whole double-booking rule lives here: while an appointment is live
@@ -60,6 +64,8 @@ CREATE TABLE IF NOT EXISTS visits (
   appointment_id INTEGER NOT NULL UNIQUE REFERENCES appointments(id),
   diagnosis      TEXT NOT NULL DEFAULT '',
   plan           TEXT NOT NULL DEFAULT '',
+  diagnosis_enc  TEXT NOT NULL DEFAULT '',
+  plan_enc       TEXT NOT NULL DEFAULT '',
   created_at     TEXT NOT NULL
 );
 
@@ -127,11 +133,28 @@ def init(seed=True):
         except sqlite3.DatabaseError:
             pass  # some hosts (NFS) refuse WAL; the rollback journal still enforces the index
         conn.executescript(SCHEMA)
+        ensure_encryption_columns(conn)
         if seed:
             seed_data(conn)
         conn.commit()
     finally:
         conn.close()
+
+
+ENCRYPTED_COLUMNS = {
+    "appointments": ("patient_name_enc", "patient_phone_enc", "note_enc", "cancel_reason_enc"),
+    "visits": ("diagnosis_enc", "plan_enc"),
+}
+
+
+def ensure_encryption_columns(conn):
+    """Add the sealed columns to a database created before the data was sealed."""
+    for table, columns in ENCRYPTED_COLUMNS.items():
+        have = {r[1] for r in conn.execute("PRAGMA table_info(%s)" % table)}
+        for column in columns:
+            if column not in have:
+                conn.execute("ALTER TABLE %s ADD COLUMN %s TEXT NOT NULL DEFAULT ''" % (table, column))
+    conn.commit()
 
 
 def seed_data(conn):

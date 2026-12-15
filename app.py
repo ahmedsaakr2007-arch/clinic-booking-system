@@ -16,6 +16,7 @@ from flask import (Flask, abort, flash, redirect, render_template, request,
                    session, url_for)
 
 import db
+import secure
 
 app = Flask(__name__)
 _secret = os.environ.get("CLINIC_SECRET")
@@ -26,13 +27,24 @@ if not _secret:
     )
 app.secret_key = _secret
 
+# One line at startup naming the key the app will use, so a migration run on the
+# same database can be compared with it: the same id is the same key.
+app.logger.info("encryption key: %s (id %s)", secure.KEY_SOURCE, secure.KEYRING.kid)
+
 # Staff access. The demo login exists only when the deployment says it is a demo
 # (CLINIC_DEMO_MODE=1). Anywhere else there is no default password at all: with
 # no CLINIC_STAFF_PASSWORD set, the staff area stays shut rather than falling
 # back to a password everybody can read in the source.
+#
+# The password is compared as an Argon2id hash, never as plaintext: set
+# CLINIC_STAFF_PASSWORD_HASH (the hash) on a real deployment, or
+# CLINIC_STAFF_PASSWORD (the password, demo only) and it is hashed in memory at
+# boot. Nothing plaintext is kept in memory or written anywhere.
 DEMO_MODE = os.environ.get("CLINIC_DEMO_MODE", "").strip() == "1"
 STAFF_USER = os.environ.get("CLINIC_STAFF_USER", "staff")
-STAFF_PASSWORD = os.environ.get("CLINIC_STAFF_PASSWORD", "")
+STAFF_PASSWORD_HASH = os.environ.get("CLINIC_STAFF_PASSWORD_HASH", "")
+if not STAFF_PASSWORD_HASH and os.environ.get("CLINIC_STAFF_PASSWORD"):
+    STAFF_PASSWORD_HASH = secure.hash_password(os.environ["CLINIC_STAFF_PASSWORD"])
 
 WEEKDAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
 MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
@@ -299,11 +311,15 @@ def book_submit(doctor_id):
                                                         "note": note, "slot": raw_slot}), 400
         now = db.now_local().strftime("%Y-%m-%d %H:%M:%S")
         try:
+            # The name, phone and note are sealed after the insert because the
+            # row id is part of the seal; the plaintext columns stay empty.
             cur = conn.execute(
                 "INSERT INTO appointments(doctor_id, slot_start, patient_name, patient_phone,"
                 " note, status, code, created_at, updated_at) VALUES (?,?,?,?,?,'booked',?,?,?)",
-                (doctor_id, slot.strftime("%Y-%m-%d %H:%M"), name, phone, note,
+                (doctor_id, slot.strftime("%Y-%m-%d %H:%M"), "", "", "",
                  new_code(conn), now, now))
+            secure.seal_appointment(conn, cur.lastrowid,
+                                    {"patient_name": name, "patient_phone": phone, "note": note})
             db.log(conn, "patient", "book", f"appt {cur.lastrowid} {slot:%Y-%m-%d %H:%M}")
             conn.commit()
         except sqlite3.IntegrityError:
@@ -350,6 +366,8 @@ def ticket(code):
             " s.name_ar AS specialty_name FROM appointments a"
             " JOIN doctors d ON d.id = a.doctor_id JOIN specialties s ON s.id = d.specialty_id"
             " WHERE a.code = ?", (code.upper(),)).fetchone()
+        if row:
+            row = secure.open_row(row, "appointments")
         if not row:
             if lookup_blocked():
                 return render_template("lookup.html", error=TOO_MANY, code=""), 429
@@ -371,9 +389,10 @@ def ticket_cancel(code):
         if not row:
             abort(404)
         if row["status"] in ("booked", "confirmed"):
-            conn.execute("UPDATE appointments SET status='cancelled', cancel_reason=?, updated_at=?"
-                         " WHERE id = ?",
-                         ("ألغاه المريض", db.now_local().strftime("%Y-%m-%d %H:%M:%S"), row["id"]))
+            conn.execute("UPDATE appointments SET status='cancelled', cancel_reason='',"
+                         " cancel_reason_enc=?, updated_at=? WHERE id = ?",
+                         (secure.seal("appointments", row["id"], "cancel_reason", "ألغاه المريض"),
+                          db.now_local().strftime("%Y-%m-%d %H:%M:%S"), row["id"]))
             db.log(conn, "patient", "cancel", f"appt {row['id']}")
             conn.commit()
             flash("الموعد اتلغى، والميعاد رجع متاح تاني.")
@@ -394,13 +413,13 @@ def staff_required():
 
 @app.route("/staff/login", methods=["GET", "POST"])
 def staff_login():
-    if not STAFF_PASSWORD:
+    if not STAFF_PASSWORD_HASH:
         return render_template("staff_login.html", error=None, not_configured=True), 503
     error = None
     if request.method == "POST":
         check_csrf()
-        if (request.form.get("username", "").strip() == STAFF_USER
-                and request.form.get("password", "") == STAFF_PASSWORD):
+        if (secrets.compare_digest(request.form.get("username", "").strip(), STAFF_USER)
+                and secure.verify_password(STAFF_PASSWORD_HASH, request.form.get("password", ""))):
             session["staff"] = STAFF_USER
             return redirect(request.args.get("next") or url_for("staff_board"))
         error = "الاسم أو كلمة السر غلط."
@@ -434,6 +453,7 @@ def staff_board():
             " ORDER BY a.slot_start",
             (day.strftime("%Y-%m-%d 00:00"), (day + dt.timedelta(days=1)).strftime("%Y-%m-%d 00:00")),
         ).fetchall()
+        appts = [secure.open_row(a, "appointments") for a in appts]
         closed = {r["doctor_id"]: r["reason"] for r in conn.execute(
             "SELECT doctor_id, reason FROM closed_days WHERE day = ?", (day.isoformat(),))}
     finally:
@@ -465,8 +485,10 @@ def staff_action(appt_id, action):
         if not row:
             abort(404)
         reason = "ألغته العيادة" if action == "cancel" else ""
-        conn.execute("UPDATE appointments SET status=?, cancel_reason=?, updated_at=? WHERE id=?",
-                     (transitions[action], reason,
+        conn.execute("UPDATE appointments SET status=?, cancel_reason='', cancel_reason_enc=?,"
+                     " updated_at=? WHERE id=?",
+                     (transitions[action],
+                      secure.seal("appointments", appt_id, "cancel_reason", reason) if reason else "",
                       db.now_local().strftime("%Y-%m-%d %H:%M:%S"), appt_id))
         db.log(conn, session["staff"], action, f"appt {appt_id}")
         conn.commit()
@@ -488,13 +510,17 @@ def staff_visit(appt_id):
             " JOIN doctors d ON d.id = a.doctor_id WHERE a.id = ?", (appt_id,)).fetchone()
         if not row:
             abort(404)
+        row = secure.open_row(row, "appointments")
         if request.method == "POST":
             check_csrf()
             diagnosis = (request.form.get("diagnosis") or "").strip()[:1000]
             plan = (request.form.get("plan") or "").strip()[:1000]
             now = db.now_local().strftime("%Y-%m-%d %H:%M:%S")
             conn.execute("INSERT OR REPLACE INTO visits(appointment_id, diagnosis, plan, created_at)"
-                         " VALUES (?,?,?,?)", (appt_id, diagnosis, plan, now))
+                         " VALUES (?,?,?,?)", (appt_id, "", "", now))
+            visit_id = conn.execute("SELECT id FROM visits WHERE appointment_id = ?",
+                                    (appt_id,)).fetchone()["id"]
+            secure.seal_visit(conn, visit_id, diagnosis, plan)
             conn.execute("UPDATE appointments SET status='attended', updated_at=? WHERE id=?",
                          (now, appt_id))
             db.log(conn, session["staff"], "attend", f"appt {appt_id}")
@@ -502,6 +528,8 @@ def staff_visit(appt_id):
             flash("اتسجلت الزيارة، والموعد بقى حاضر.")
             return redirect(url_for("staff_board", day=row["slot_start"][:10]))
         visit = conn.execute("SELECT * FROM visits WHERE appointment_id = ?", (appt_id,)).fetchone()
+        if visit:
+            visit = secure.open_row(visit, "visits")
     finally:
         conn.close()
     slot = dt.datetime.strptime(row["slot_start"], "%Y-%m-%d %H:%M")

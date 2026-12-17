@@ -16,6 +16,7 @@ from flask import (Flask, abort, flash, redirect, render_template, request,
                    session, url_for)
 
 import db
+import observability
 import secure
 
 app = Flask(__name__)
@@ -26,6 +27,10 @@ if not _secret:
         "in the source; set CLINIC_SECRET in the environment (or in the host's WSGI file)."
     )
 app.secret_key = _secret
+
+# Errors go to the dashboard only when the host set SENTRY_DSN, and never with a
+# patient's name, phone or note inside them.
+observability.init_app(app)
 
 # One line at startup naming the key the app will use, so a migration run on the
 # same database can be compared with it: the same id is the same key.

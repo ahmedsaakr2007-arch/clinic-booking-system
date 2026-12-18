@@ -142,6 +142,26 @@ def _ensure_db():
         db.init()
 
 
+CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' "
+       "https://fonts.googleapis.com; img-src 'self' data:; font-src https://fonts.gstatic.com; "
+       "connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+
+
+@app.after_request
+def _security_headers(resp):
+    """The same policy the templates carry, sent as headers too.
+
+    A meta tag cannot enforce frame-ancestors: browsers ignore it there. Sent as
+    a header it is enforced, and X-Frame-Options covers the browsers that never
+    look at frame-ancestors at all.
+    """
+    resp.headers.setdefault("Content-Security-Policy", CSP)
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    return resp
+
+
 # ------------------------------------------------------------------ helpers
 
 def csrf_token():

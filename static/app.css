@@ -250,3 +250,18 @@ details form{margin-top:10px}
 /* the demo notice: a quiet line, not a banner */
 .notice-line{font-size:14px;color:var(--body);margin-top:10px;padding-inline-start:10px;
   border-inline-start:3px solid var(--line)}
+.brand,.site-head .btn,.nav a,summary{min-height:44px}
+.nav a{display:inline-flex;align-items:center;justify-content:center;min-width:44px}
+.site-head .btn,.nav,.staff-link,.brand small,.eyebrow,.hint,.card .meta,.pill,.step b,.kv b,.status,.slot small,th{font-size:14px}
+#prices table{table-layout:fixed;min-width:0}
+#prices .table-wrap{overflow:visible}
+#prices th:first-child{width:53%}
+#prices th:nth-child(2){width:21%}
+#prices th,#prices td{white-space:normal;overflow-wrap:anywhere;vertical-align:top}
+@media(max-width:719px){
+  .nav{flex-wrap:wrap;gap:0 8px;overflow:visible;white-space:normal;justify-content:flex-start}
+  .nav a{padding-inline:4px}
+  #prices th,#prices td{padding:10px 7px}
+}
+@media(max-width:390px){.head-in{column-gap:8px}.brand{gap:6px}.site-head .btn{padding-inline:10px}}
+.hero-facts b,.book-card li a span,.site-foot,.foot-note{font-size:14px}

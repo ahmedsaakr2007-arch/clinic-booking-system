@@ -27,6 +27,9 @@ if not _secret:
         "in the source; set CLINIC_SECRET in the environment (or in the host's WSGI file)."
     )
 app.secret_key = _secret
+app.config["SESSION_COOKIE_SECURE"] = True
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
 # Errors go to the dashboard only when the host set SENTRY_DSN, and never with a
 # patient's name, phone or note inside them.
@@ -147,6 +150,12 @@ CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' 
        "connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 
 
+@app.before_request
+def force_https():
+    if request.url_scheme == "http":
+        return redirect(request.url.replace("http://", "https://", 1), code=301)
+
+
 @app.after_request
 def _security_headers(resp):
     """The same policy the templates carry, sent as headers too.
@@ -159,6 +168,7 @@ def _security_headers(resp):
     resp.headers.setdefault("X-Frame-Options", "DENY")
     resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     return resp
 
 

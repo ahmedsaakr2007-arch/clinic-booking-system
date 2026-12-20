@@ -152,7 +152,7 @@ CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' 
 
 @app.before_request
 def force_https():
-    if request.url_scheme == "http":
+    if request.scheme == "http":
         return redirect(request.url.replace("http://", "https://", 1), code=301)
 
 

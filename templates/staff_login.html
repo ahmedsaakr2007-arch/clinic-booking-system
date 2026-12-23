@@ -19,6 +19,11 @@
       <p style="margin-top:16px"><button class="btn" type="submit">دخول</button></p>
       {% if demo_mode %}<p class="hint">بيانات الدخول: <bdi dir="ltr"><strong>staff</strong> / <strong>clinic2026</strong></bdi></p>{% endif %}
     </form>
+    <form method="post" action="{{ url_for('demo_start') }}" class="demo-inline">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <button class="btn btn-ghost" type="submit">جرّب لوحة العيادة من غير تسجيل</button>
+    </form>
+    <p class="hint">بيفتح نسخة مؤقتة لوحدك فيها مواعيد تجريبية، ومش بتلمس بيانات العيادة الحقيقية.</p>
     {% endif %}
   </div>
 </section>

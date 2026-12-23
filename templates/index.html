@@ -11,7 +11,12 @@
     <div class="hero-actions">
       <a class="btn" href="{{ url_for('book_start') }}">احجز موعدك</a>
       <a class="btn btn-ghost" href="#prices">شوف الأسعار</a>
+      <form method="post" action="{{ url_for('demo_start') }}" class="inline-form">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <button class="btn btn-brass" type="submit">جرّب النظام من غير تسجيل</button>
+      </form>
     </div>
+    <p class="hint">الزرار بيفتح لك نسخة من النظام بمواعيد تجريبية، تقدر تجرب فيها لوحة العيادة من غير ما تسجل.</p>
     <div class="hero-facts">
       <div><b>المواعيد</b>كل يوم، صباحية ومسائية</div>
       <div><b>الحجز</b>ميعاد محدد مسبقًا</div>

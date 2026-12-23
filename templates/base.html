@@ -14,6 +14,17 @@
 <script src="{{ url_for('static', filename='app.js') }}" defer></script>
 </head>
 <body>
+{% if demo_active %}
+<div class="demo-bar" role="status">
+  <div class="wrap demo-bar-in">
+    <p><b>نسخة تجريبية</b> — بتشتغل على نسخة مؤقتة لوحدك. أي حجز أو تعديل هنا مش بيتحفظ، ومش بيوصل لأي عيادة حقيقية.</p>
+    <form method="post" action="{{ url_for('demo_exit') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <button class="demo-exit" type="submit">اقفل التجربة</button>
+    </form>
+  </div>
+</div>
+{% endif %}
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="{{ url_for('index') }}">

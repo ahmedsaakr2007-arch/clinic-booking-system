@@ -5,10 +5,28 @@ booking is enforced by the database (a partial unique index), not by Python.
 """
 import os
 import sqlite3
+import threading
 import datetime as dt
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.environ.get("CLINIC_DB", os.path.join(BASE_DIR, "clinic.db"))
+
+# A visitor trying the demo works on their own copy of the database. The web
+# layer sets that copy for the length of one request, so nothing a demo session
+# does can reach the live file.
+_local = threading.local()
+
+
+def set_path(path):
+    _local.path = path
+
+
+def clear_path():
+    _local.path = None
+
+
+def current_path():
+    return getattr(_local, "path", None) or DB_PATH
 
 ACTIVE = ("booked", "confirmed", "attended")
 
@@ -118,7 +136,7 @@ def now_local():
 
 
 def connect():
-    conn = sqlite3.connect(DB_PATH, timeout=10)
+    conn = sqlite3.connect(current_path(), timeout=10)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA busy_timeout = 10000")

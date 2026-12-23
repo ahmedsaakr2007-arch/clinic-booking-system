@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}التجربة مشغولة | ضوء وهدوء{% endblock %}
+{% block content %}
+<section>
+  <div class="wrap" style="max-width:520px">
+    <h2>التجربة مشغولة شوية</h2>
+    <p class="sub">في ناس كتير بتجرب النظام دلوقتي، وبنفتح عدد محدود من النسخ في نفس الوقت.</p>
+    <p class="hint">استنى دقيقة وجرب تاني، أو اطلب منا عرض مباشر.</p>
+    <p style="margin-top:18px"><a class="btn" href="{{ url_for('index') }}">رجوع للصفحة الرئيسية</a></p>
+  </div>
+</section>
+{% endblock %}

@@ -265,3 +265,16 @@ details form{margin-top:10px}
 }
 @media(max-width:390px){.head-in{column-gap:8px}.brand{gap:6px}.site-head .btn{padding-inline:10px}}
 .hero-facts b,.book-card li a span,.site-foot,.foot-note{font-size:14px}
+
+/* demo bar ----------------------------------------------------------- */
+.demo-bar{background:#3b2f14;color:#fff;font-size:14px}
+.demo-bar-in{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;padding-block:9px}
+.demo-bar p{margin:0;flex:1 1 260px;line-height:1.5}
+.demo-bar b{color:#f2d79b}
+.demo-bar form{margin:0}
+.demo-exit{background:transparent;color:#f2d79b;border:1px solid #f2d79b;border-radius:8px;
+  padding:7px 13px;font:inherit;font-size:13.5px;cursor:pointer;min-height:38px}
+.demo-exit:hover{background:rgba(242,215,155,.14)}
+.inline-form{display:inline-flex;margin:0}
+.demo-inline{margin-top:16px;display:flex}
+.demo-inline .btn{width:100%}

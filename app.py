@@ -12,10 +12,11 @@ import threading
 import time
 import datetime as dt
 
-from flask import (Flask, abort, flash, redirect, render_template, request,
+from flask import (Flask, abort, flash, g, redirect, render_template, request,
                    session, url_for)
 
 import db
+import demo
 import observability
 import secure
 
@@ -140,8 +141,34 @@ app.jinja_env.globals.update(ar_date=ar_date, STATUS_AR=STATUS_AR,
 
 
 @app.before_request
+def _demo_session():
+    """Point a demo visitor at their own copy of the database, and only there.
+
+    The copy is deleted when it expires or when they close the demo; a session
+    that outlives it is dropped here rather than falling back to the live file.
+    """
+    token = session.get("demo")
+    if not token:
+        return None
+    path = demo.path(token)
+    if not path:
+        session.pop("demo", None)
+        session.pop("staff", None)
+        flash("خلصت الجلسة التجريبية. تقدر تبدأ واحدة جديدة من الصفحة الرئيسية.")
+        return redirect(url_for("index"))
+    db.set_path(path)
+    g.demo = True
+    return None
+
+
+@app.teardown_appcontext
+def _demo_teardown(_exc):
+    db.clear_path()
+
+
+@app.before_request
 def _ensure_db():
-    if not os.path.exists(db.DB_PATH):
+    if not os.path.exists(db.current_path()):
         db.init()
 
 
@@ -436,6 +463,36 @@ def ticket_cancel(code):
     finally:
         conn.close()
     return redirect(url_for("ticket", code=code.upper()))
+
+
+# ------------------------------------------------------------------- demo
+
+@app.post("/demo/start")
+def demo_start():
+    """Walk a stranger straight into a copy of the clinic. No signup, no code."""
+    check_csrf()
+    token = demo.start(_client_addr())
+    if not token:
+        return render_template("demo_busy.html"), 429
+    session.clear()
+    session["demo"] = token
+    session["staff"] = "demo"
+    session["csrf"] = secrets.token_urlsafe(16)
+    day = demo.board_day(token)
+    return redirect(url_for("staff_board", day=day) if day else url_for("staff_board"))
+
+
+@app.post("/demo/exit")
+def demo_exit():
+    check_csrf()
+    demo.stop(session.get("demo"))
+    session.clear()
+    return redirect(url_for("index"))
+
+
+@app.context_processor
+def _demo_flag():
+    return {"demo_active": bool(session.get("demo"))}
 
 
 # --------------------------------------------------------------- staff side

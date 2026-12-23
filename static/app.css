@@ -278,3 +278,10 @@ details form{margin-top:10px}
 .inline-form{display:inline-flex;margin:0}
 .demo-inline{margin-top:16px;display:flex}
 .demo-inline .btn{width:100%}
+
+/* end of a demo session, in the footer ------------------------------- */
+.foot-session{display:flex;justify-content:flex-end;padding-block:0 6px}
+.foot-session form{margin:0}
+.end-session button{background:none;border:0;padding:2px 0;color:inherit;opacity:.75;
+  font:inherit;font-size:13px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.end-session button:hover{opacity:1}

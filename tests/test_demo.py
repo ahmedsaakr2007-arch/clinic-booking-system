@@ -64,8 +64,8 @@ def test_one_click_walks_into_the_staff_board(client):
     assert response.status_code == 302
     assert "/staff" in response.headers["Location"]
     page = client.get("/staff").get_data(as_text=True)
-    assert "نسخة تجريبية" in page
-    assert "اقفل التجربة" in page
+    assert "إنهاء الجلسة" in page
+    assert "demo-bar" not in page
     assert "تجريبي" in page
 
 

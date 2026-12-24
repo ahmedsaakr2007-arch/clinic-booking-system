@@ -12,6 +12,7 @@
         <a class="btn btn-ghost btn-sm" href="{{ url_for('staff_board', day=prev.isoformat()) }}">اليوم السابق</a>
         <a class="btn btn-ghost btn-sm" href="{{ url_for('staff_board') }}">النهارده</a>
         <a class="btn btn-ghost btn-sm" href="{{ url_for('staff_board', day=nxt.isoformat()) }}">اليوم التالي</a>
+        <a class="btn btn-ghost btn-sm" href="{{ url_for('staff_edit') }}">الخدمات والأسعار</a>
         <form method="post" action="{{ url_for('staff_logout') }}" style="display:inline">
           <input type="hidden" name="csrf" value="{{ csrf_token() }}">
           <button class="btn btn-ghost btn-sm" type="submit">خروج</button>

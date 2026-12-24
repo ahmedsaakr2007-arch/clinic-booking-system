@@ -28,9 +28,28 @@
       <a href="{{ url_for('lookup') }}">موعدي</a>
       <a class="staff-link" href="{{ url_for('staff_board') }}">دخول العيادة</a>
     </nav>
-    <a class="btn btn-sm" href="{{ url_for('book_start') }}">احجز موعدك</a>
+    <a class="btn btn-sm head-cta" href="{{ url_for('book_start') }}">احجز موعدك</a>
+    <button class="burger" type="button" data-open-menu aria-controls="mobile-menu" aria-expanded="false" aria-label="افتح القائمة">
+      <span aria-hidden="true"></span>
+    </button>
   </div>
 </header>
+
+<div class="mobile-menu" id="mobile-menu" aria-hidden="true">
+  <div class="mm-scrim" data-close-menu></div>
+  <div class="mm-panel">
+    <div class="mm-head"><b>ضوء وهدوء</b><button class="mm-x" type="button" data-close-menu aria-label="اقفل القائمة">×</button></div>
+    <nav class="mm-nav">
+      <a href="{{ url_for('index') }}#services">الخدمات</a>
+      <a href="{{ url_for('index') }}#prices">الأسعار</a>
+      <a href="{{ url_for('book_start') }}">الحجز</a>
+      <a href="{{ url_for('lookup') }}">موعدي</a>
+      <a href="{{ url_for('index') }}#faq">الأسئلة الشائعة</a>
+      <a class="staff-link" href="{{ url_for('staff_board') }}">دخول العيادة</a>
+    </nav>
+    <a class="btn mm-cta" href="{{ url_for('book_start') }}">احجز موعدك</a>
+  </div>
+</div>
 
 {% with msgs = get_flashed_messages() %}
   {% if msgs %}<div class="wrap flashes">{% for m in msgs %}<p class="flash">{{ m }}</p>{% endfor %}</div>{% endif %}

@@ -4,7 +4,7 @@
   <div class="wrap hero-in">
     <div>
     <p class="eyebrow">ست تخصصات في مكان واحد</p>
-    <h1>رعاية طبية هادئة، ومواعيد تحترم وقتك.</h1>
+    <h1><span class="m"><span style="--i:0">رعاية طبية هادئة،</span></span><span class="m"><span style="--i:1">ومواعيد تحترم وقتك.</span></span></h1>
     <p class="lead">كشف عام وأطفال وأسنان وتحاليل وتغذية وجلدية، بمواعيد صباحية ومسائية، وسعر الكشف معلن قبل ما تحجز.
       الحجز أونلاين على ميعاد محدد، ومفيش اتنين ياخدوا نفس الميعاد.</p>
     <p class="notice-line">ده نظام حجز للعرض. العيادة مش حقيقية، ومفيش كشف أو دفع.</p>
@@ -17,23 +17,16 @@
       </form>
     </div>
     <p class="hint">الزرار بيفتح لك نسخة من النظام بمواعيد تجريبية، تقدر تجرب فيها لوحة العيادة من غير ما تسجل.</p>
+    </div>
+    <figure class="hero-photo" data-reveal="image">
+      <img src="{{ url_for('static', filename='img/photos/hero-consult.jpg') }}" alt="طبيبة بتتكلم مع مريضة في العيادة" width="1600" height="900" fetchpriority="high">
+      <figcaption><b>ست تخصصات</b><span>تحت سقف واحد</span></figcaption>
+    </figure>
     <div class="hero-facts">
       <div><b>المواعيد</b>كل يوم، صباحية ومسائية</div>
       <div><b>الحجز</b>ميعاد محدد مسبقًا</div>
       <div><b>السعر</b>معلن قبل الحجز</div>
     </div>
-    </div>
-    <aside class="book-card">
-      <h2>احجز موعدك</h2>
-      <p class="hint">اختار التخصص، وبعدها الدكتور واليوم والميعاد.</p>
-      <ul>
-        {% for s in specs %}
-        <li><a href="{{ url_for('book_specialty', slug=s.slug) }}">{{ s.name_ar }}<span>←</span></a></li>
-        {% endfor %}
-      </ul>
-      <p style="margin-top:14px"><a class="btn" href="{{ url_for('book_start') }}" style="width:100%">ابدأ الحجز</a></p>
-      <p class="hint" style="text-align:center">مفيش دفع في النظام، والسعر للعرض.</p>
-    </aside>
   </div>
 </section>
 
@@ -41,12 +34,20 @@
   <div class="wrap">
     <h2>التخصصات والخدمات</h2>
     <p class="sub">كل خدمة بخطة مكتوبة، وسعر معلن، وميعاد محدد قبل ما تبدأ. اختار التخصص تشوف الأطباء والمواعيد المتاحة.</p>
-    <div class="grid cards three">
+    <div class="grid cards three" data-stagger>
+      {% set card_imgs = {
+        'general': 'card-general.jpg', 'pediatrics': 'card-pediatrics.jpg',
+        'dental': 'card-dental.jpg', 'labs': 'card-labs.jpg',
+        'nutrition': 'card-nutrition.jpg', 'derma': 'card-derma.jpg' } %}
       {% for s in specs %}
-      <a class="card" href="{{ url_for('book_specialty', slug=s.slug) }}">
-        <h3>{{ s.name_ar }}</h3>
-        <p>{{ s.blurb_ar }}</p>
-        <p class="meta">اعرف المواعيد المتاحة ←</p>
+      <a class="card spec" href="{{ url_for('book_specialty', slug=s.slug) }}" data-reveal="image">
+        <img src="{{ url_for('static', filename='img/photos/' ~ card_imgs.get(s.slug, 'card-general.jpg')) }}" alt="{{ s.name_ar }}" width="800" height="600" loading="lazy" decoding="async">
+        <span class="spec-veil" aria-hidden="true"></span>
+        <div class="spec-body">
+          <h3>{{ s.name_ar }}</h3>
+          <p>{{ s.blurb_ar }}</p>
+          <span class="spec-btn">اعرف المواعيد المتاحة</span>
+        </div>
       </a>
       {% endfor %}
     </div>

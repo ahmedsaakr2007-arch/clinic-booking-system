@@ -90,8 +90,8 @@ function bindMobileMenu() {
     menu.setAttribute('aria-hidden', 'false');
     btn.setAttribute('aria-expanded', 'true');
     document.body.classList.add('menu-open');
-    var first = menu.querySelector('a, button');
-    if (first) first.focus({ preventScroll: true });
+    var panel = menu.querySelector('.mm-panel');
+    if (panel) panel.focus({ preventScroll: true });
   }
   function close() {
     menu.classList.remove('show');

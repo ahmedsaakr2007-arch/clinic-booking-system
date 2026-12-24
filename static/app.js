@@ -43,10 +43,104 @@ document.addEventListener('DOMContentLoaded', function () {
   var strip = document.querySelector('.days');
   if (!strip) return;
   var active = strip.querySelector('[aria-current="true"]');
-  if (active && active.scrollIntoView) {
-    active.scrollIntoView({block: 'nearest', inline: 'center'});
+  if (active) {
+    var target = active.offsetLeft + active.offsetWidth / 2 - strip.clientWidth / 2;
+    strip.scrollLeft = Math.max(0, target);
   }
   syncDays();
   strip.addEventListener('scroll', syncDays, {passive: true});
   window.addEventListener('resize', syncDays);
+});
+
+// Compact header: hides on scroll down, returns on scroll up.
+function bindHeaderScroll() {
+  var hdr = document.querySelector('.site-head');
+  if (!hdr) return;
+  var last = window.pageYOffset || 0;
+  var acc = 0;
+  var tick = false;
+  window.addEventListener('scroll', function () {
+    if (tick) return;
+    tick = true;
+    requestAnimationFrame(function () {
+      var y = window.pageYOffset || 0;
+      var dy = y - last;
+      if (y < 8) {
+        acc = 0;
+        hdr.classList.remove('is-hidden');
+      } else {
+        if ((dy > 0 && acc < 0) || (dy < 0 && acc > 0)) acc = 0;
+        acc += dy;
+        if (acc > 10) { hdr.classList.add('is-hidden'); acc = 10; }
+        else if (acc < -8) { hdr.classList.remove('is-hidden'); acc = -8; }
+      }
+      last = y;
+      tick = false;
+    });
+  }, { passive: true });
+}
+
+// Mobile menu: opens from the left.
+function bindMobileMenu() {
+  var menu = document.getElementById('mobile-menu');
+  var btn = document.querySelector('[data-open-menu]');
+  if (!menu || !btn) return;
+  function open() {
+    menu.classList.add('show');
+    menu.setAttribute('aria-hidden', 'false');
+    btn.setAttribute('aria-expanded', 'true');
+    document.body.classList.add('menu-open');
+    var first = menu.querySelector('a, button');
+    if (first) first.focus({ preventScroll: true });
+  }
+  function close() {
+    menu.classList.remove('show');
+    menu.setAttribute('aria-hidden', 'true');
+    btn.setAttribute('aria-expanded', 'false');
+    document.body.classList.remove('menu-open');
+  }
+  btn.addEventListener('click', open);
+  Array.prototype.forEach.call(menu.querySelectorAll('[data-close-menu]'), function (b) {
+    b.addEventListener('click', close);
+  });
+  menu.addEventListener('click', function (e) {
+    if (e.target.closest('a')) close();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') close();
+  });
+}
+
+// Motion: masked headings, staggered reveals, a parallax-free hero trigger.
+function bindMotion() {
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduce || !('IntersectionObserver' in window)) return;
+  document.documentElement.classList.add('motion');
+  requestAnimationFrame(function () {
+    document.documentElement.classList.add('hero-ready');
+  });
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (en) {
+      if (en.isIntersecting) {
+        en.target.classList.add('in');
+        io.unobserve(en.target);
+      }
+    });
+  }, { threshold: 0.12, rootMargin: '0px 0px -6% 0px' });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-reveal]'), function (el, i) {
+    el.style.transitionDelay = ((i % 3) * 80) + 'ms';
+    io.observe(el);
+  });
+  setTimeout(function () {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-reveal]:not(.in)'), function (el) {
+      el.classList.add('in');
+    });
+    document.documentElement.classList.add('hero-ready');
+  }, 2600);
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+  bindHeaderScroll();
+  bindMobileMenu();
+  bindMotion();
 });

@@ -95,14 +95,31 @@ def _seed(conn):
         wanted = {int(d) for d in doctor["days"].split(",")}
         days = [today + dt.timedelta(days=i) for i in range(0, 22)]
         open_days[doctor["id"]] = [d for d in days if d.weekday() in wanted]
+    # The demo opens on its busiest day (see board_day), so one day is filled
+    # on purpose: the first day when at least two doctors are working. Relying
+    # on the rotation alone left the first screen with four rows.
+    showcase = None
+    for offset in range(1, 22):
+        candidate = today + dt.timedelta(days=offset)
+        working = [d for d in doctors
+                   if candidate.weekday() in {int(x) for x in d["days"].split(",")}]
+        if len(working) >= 2:
+            showcase = candidate
+            break
+    showcase_doctors = [d for d in doctors
+                        if showcase and showcase.weekday() in {int(x) for x in d["days"].split(",")}]
     now = db.now_local().strftime("%Y-%m-%d %H:%M:%S")
     made = 0
     for index, (name, phone, note) in enumerate(PATIENTS):
-        doctor = doctors[index % len(doctors)]
-        days = open_days.get(doctor["id"]) or []
-        if not days:
-            continue
-        day = days[(index // len(doctors)) % len(days)]
+        if showcase_doctors and index < 6:
+            doctor = showcase_doctors[index % len(showcase_doctors)]
+            day = showcase
+        else:
+            doctor = doctors[index % len(doctors)]
+            days = open_days.get(doctor["id"]) or []
+            if not days:
+                continue
+            day = days[(index // len(doctors)) % len(days)]
         slots = db.day_slots(conn, doctor, day)
         free = [s for s in slots if s["state"] == "free"]
         if not free:

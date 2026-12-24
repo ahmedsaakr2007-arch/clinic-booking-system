@@ -12,7 +12,7 @@ import threading
 import time
 import datetime as dt
 
-from flask import (Flask, abort, flash, g, redirect, render_template, request,
+from flask import (Flask, abort, flash, redirect, render_template, request,
                    session, url_for)
 
 import db
@@ -157,7 +157,6 @@ def _demo_session():
         flash("خلصت الجلسة التجريبية. تقدر تبدأ واحدة جديدة من الصفحة الرئيسية.")
         return redirect(url_for("index"))
     db.set_path(path)
-    g.demo = True
     return None
 
 
@@ -672,3 +671,16 @@ def healthz():
 if __name__ == "__main__":
     db.init()
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=False)
+
+
+# ------------------------------------------------------- staff editing page
+# Services, prices, hours and doctors are edited from /staff/edit. Registered
+# here so the app is complete on import (tests and the WSGI host both get it).
+try:
+    import staff_edit as _staff_edit
+
+    _staff_edit.register(app)
+except Exception as _exc:  # the booking side must never depend on this page
+    import sys as _sys
+
+    print("staff_edit failed to register:", repr(_exc), file=_sys.stderr)

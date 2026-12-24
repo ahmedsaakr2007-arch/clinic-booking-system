@@ -8,9 +8,6 @@ import sqlite3
 import threading
 import datetime as dt
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.environ.get("CLINIC_DB", os.path.join(BASE_DIR, "clinic.db"))
-
 # A visitor trying the demo works on their own copy of the database. The web
 # layer sets that copy for the length of one request, so nothing a demo session
 # does can reach the live file.
@@ -27,6 +24,9 @@ def clear_path():
 
 def current_path():
     return getattr(_local, "path", None) or DB_PATH
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_PATH = os.environ.get("CLINIC_DB", os.path.join(BASE_DIR, "clinic.db"))
 
 ACTIVE = ("booked", "confirmed", "attended")
 

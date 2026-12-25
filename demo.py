@@ -3,8 +3,8 @@
 Nothing here reads or writes the live database. Each visitor who walks in gets a
 new SQLite file built from the app's own schema, seeded with appointments that
 are obviously made up, in a temp folder that is deleted when the visit expires.
-So whatever a visitor does inside (confirm, cancel, record a visit, close a day)
-happens to their copy and to nobody else's records.
+So whatever a visitor does inside (mark arrived, cancel, move, take a phone
+booking) happens to their copy and to nobody else's records.
 """
 import datetime as dt
 import os
@@ -127,24 +127,15 @@ def _seed(conn):
         slot = free[min(index % 3, len(free) - 1)]["start"]
         status = STATUSES[index % len(STATUSES)]
         code = "".join(secrets.choice("ACDEFGHJKLMNPQRSTUVWXY3456789") for _ in range(6))
+        source = "desk" if index % 4 == 1 else "web"
         cur = conn.execute(
             "INSERT INTO appointments(doctor_id, slot_start, patient_name, patient_phone, note,"
-            " status, code, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
-            (doctor["id"], slot.strftime("%Y-%m-%d %H:%M"), "", "", "", status, code, now, now))
+            " status, code, source, created_by, created_at, updated_at)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            (doctor["id"], slot.strftime("%Y-%m-%d %H:%M"), "", "", "", status, code,
+             source, "reception" if source == "desk" else "patient", now, now))
         secure.seal_appointment(conn, cur.lastrowid,
                                 {"patient_name": name, "patient_phone": phone, "note": note})
-        if status == "cancelled":
-            conn.execute("UPDATE appointments SET cancel_reason_enc=? WHERE id=?",
-                         (secure.seal("appointments", cur.lastrowid, "cancel_reason",
-                                      "ألغاه المريض (بيانات تجريبية)"), cur.lastrowid))
-        if status == "attended":
-            conn.execute("INSERT INTO visits(appointment_id, diagnosis, plan, created_at)"
-                         " VALUES (?,?,?,?)", (cur.lastrowid, "", "", now))
-            visit_id = conn.execute("SELECT id FROM visits WHERE appointment_id = ?",
-                                    (cur.lastrowid,)).fetchone()["id"]
-            secure.seal_visit(conn, visit_id,
-                              "زيارة تجريبية: فحص عام، والقراءات في المعدل الطبيعي.",
-                              "خطة تجريبية: متابعة بعد شهر وتحاليل قبل الزيارة.")
         made += 1
     db.log(conn, "demo", "seed", "demo copy with %d appointments" % made)
 

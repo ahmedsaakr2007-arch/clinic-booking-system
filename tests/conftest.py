@@ -13,6 +13,9 @@ import pytest
 
 os.environ.setdefault("CLINIC_SECRET", "test-secret-not-a-real-one")
 os.environ.setdefault("CLINIC_STAFF_PASSWORD", "staff-test-pass")
+os.environ.setdefault("CLINIC_STAFF_USER", "staff")
+os.environ.setdefault("CLINIC_OWNER_PASSWORD", "owner-test-pass")
+os.environ.setdefault("CLINIC_OWNER_USER", "owner")
 os.environ.setdefault("CLINIC_KEYFILE", os.path.join(tempfile.mkdtemp(), "clinic.key"))
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

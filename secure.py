@@ -3,8 +3,11 @@
 The rules are in dev-standards/docs/crypto-standard.md. Here the sealed fields
 are the ones that describe a person or their health:
 
-    appointments  patient_name, patient_phone, note, cancel_reason
-    visits        diagnosis, plan
+    appointments  patient_name, patient_phone, note
+
+There is nothing clinical in this schema: no diagnosis, no complaint, no
+history. A visit is not stored at all, because the product books and receives
+people, it does not keep their medical record.
 
 Everything the app sorts, filters or joins on (doctor, slot, status, code,
 timestamps) stays plain, because encrypting it would break the booking rules.
@@ -22,8 +25,7 @@ KEYRING, KEY_SOURCE = crypto_std.load_keyring(
     "CLINIC_KEY", os.environ.get("CLINIC_KEYFILE") or os.path.join(BASE_DIR, "clinic.key"))
 
 SEALED = {
-    "appointments": ("patient_name", "patient_phone", "note", "cancel_reason"),
-    "visits": ("diagnosis", "plan"),
+    "appointments": ("patient_name", "patient_phone", "note"),
 }
 
 UNREADABLE = "[unreadable]"
@@ -68,12 +70,8 @@ def seal_appointment(conn, appt_id, values):
     conn.execute("UPDATE appointments SET " + ", ".join(sets) + " WHERE id=?", args + [appt_id])
 
 
-def seal_visit(conn, visit_id, diagnosis, plan):
-    conn.execute(
-        "UPDATE visits SET diagnosis_enc=?, plan_enc=?, diagnosis='', plan='' WHERE id=?",
-        (seal("visits", visit_id, "diagnosis", diagnosis),
-         seal("visits", visit_id, "plan", plan), visit_id))
 
 # Passwords: one place, so the app never reaches for werkzeug or hashlib itself.
 hash_password = crypto_std.hash_password
 verify_password = crypto_std.verify_password
+needs_rehash = crypto_std.needs_rehash

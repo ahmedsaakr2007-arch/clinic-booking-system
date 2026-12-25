@@ -12,7 +12,7 @@
     <div class="ticket">
       <span class="ticket-code">{{ a.code }}</span>
       <p class="hint">لو قفلت الصفحة، ترجع لموعدك من صفحة <a href="{{ url_for('lookup') }}">موعدي</a> بالكود ده.</p>
-      <p style="margin-top:12px"><span class="status {{ a.status }}">{% if a.status in ('booked', 'confirmed') %}متسجل في النظام{% else %}{{ STATUS_AR[a.status] }}{% endif %}</span></p>
+      <p style="margin-top:12px"><span class="status {{ a.status }}">{{ STATUS_PATIENT[a.status] }}</span></p>
       <div class="kv">
         <div><b>الطبيب</b>{{ a.doctor_name }} — {{ a.title_ar }}</div>
         <div><b>التخصص</b>{{ a.specialty_name }}</div>

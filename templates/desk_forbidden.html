@@ -1,0 +1,12 @@
+{% extends "desk_base.html" %}
+{% block title %}الصفحة دي للمالك{% endblock %}
+{% block bodyclass %}forbidden-page{% endblock %}
+{% block shell %}
+<main class="login">
+  <div class="login-card">
+    <h1>الصفحة دي للمالك</h1>
+    <p>حساب الاستقبال بيفتح مكتب الاستقبال بس. تغيير الخدمات والأسعار والمواعيد بيتعمل بحساب المالك.</p>
+    <p><a class="btn" href="{{ url_for('desk') }}">رجوع لمكتب الاستقبال</a></p>
+  </div>
+</main>
+{% endblock %}

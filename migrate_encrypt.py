@@ -6,9 +6,9 @@
     python migrate_encrypt.py --verify           # only check that every row opens
 
 Adds the sealed columns if they are missing, seals every plaintext patient
-name, phone, note, cancellation reason, diagnosis and plan, and reads each row
-back through the same function the app uses before clearing the plaintext. Safe
-to run twice.
+name, phone and note, and reads each row back through the same function the app
+uses before clearing the plaintext. Safe to run twice. There is nothing clinical
+in this schema: no diagnosis, no plan, no cancellation reason.
 
 The key is resolved exactly as the app resolves it (CLINIC_KEY, then
 CLINIC_KEYFILE, then clinic.key beside the code). The key id is printed so the
@@ -24,8 +24,7 @@ import db
 import secure
 
 FIELDS = {
-    "appointments": ("patient_name", "patient_phone", "note", "cancel_reason"),
-    "visits": ("diagnosis", "plan"),
+    "appointments": ("patient_name", "patient_phone", "note"),
 }
 
 
@@ -57,10 +56,7 @@ def migrate(db_path, dry_run=False):
                     sealed += 1
                     continue
                 before = secure.open_row(row, table)
-                if table == "visits":
-                    secure.seal_visit(conn, row["id"], row["diagnosis"], row["plan"])
-                else:
-                    secure.seal_appointment(conn, row["id"], pending)
+                secure.seal_appointment(conn, row["id"], pending)
                 # Read back through the app's own function, not the crypto module:
                 # a migration that seals data the app cannot reopen is worse than none.
                 back = secure.open_row(

@@ -1,0 +1,265 @@
+{% extends "desk_base.html" %}
+{% block title %}مكتب الاستقبال — {{ ar_date(day) }}{% endblock %}
+{% block bodyclass %}desk-page{% endblock %}
+{% block shell %}
+<header class="bar">
+  <div class="bar-id">
+    <i aria-hidden="true">ض</i>
+    <div><b>ضوء وهدوء</b><small>مكتب الاستقبال · {{ user.n }}{% if user.r == 'owner' %} · مالك{% else %} · استقبال{% endif %}</small></div>
+  </div>
+  <div class="bar-day">
+    <a class="step" href="{{ url_for('desk', day=prev.isoformat()) }}" aria-label="اليوم السابق">‹</a>
+    <div class="day-name">
+      <b>{{ ar_date(day) }}</b>
+      <small>{% if day == today %}النهارده{% elif day == tomorrow %}بكرة{% elif day < today %}يوم فات{% else %}قادم{% endif %}</small>
+    </div>
+    <a class="step" href="{{ url_for('desk', day=nxt.isoformat()) }}" aria-label="اليوم التالي">›</a>
+    {% if day != today %}<a class="chip-link" href="{{ url_for('desk') }}">النهارده</a>{% endif %}
+  </div>
+  <div class="bar-tools">
+    <form class="search" method="get" action="{{ url_for('desk') }}">
+      <input type="hidden" name="day" value="{{ day.isoformat() }}">
+      <input name="q" value="{{ found.query if found else '' }}" placeholder="موبايل أو كود حجز" aria-label="بحث عن مريض" inputmode="search">
+      <button type="submit" aria-label="بحث">بحث</button>
+    </form>
+    <a class="btn" href="{{ url_for('desk', day=day.isoformat(), panel='book') }}">حجز هاتفي</a>
+    {% if user.r == 'owner' %}<a class="btn ghost" href="{{ url_for('desk_settings') }}">الإعدادات</a>{% endif %}
+    {% if not user.demo %}
+    <form method="post" action="{{ url_for('desk_logout') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <button class="btn ghost" type="submit">خروج</button>
+    </form>
+    {% else %}
+    <form method="post" action="{{ url_for('demo_exit') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <button class="btn ghost" type="submit">إنهاء التجربة</button>
+    </form>
+    {% endif %}
+  </div>
+</header>
+
+{% if user.demo %}
+<p class="banner">نسخة تجريبية: بيانات من صنعنا، وأي حجز أو تغيير هنا في نسخة مؤقتة لوحدك ومش بيلمس العيادة الحقيقية.</p>
+{% endif %}
+
+{% with msgs = get_flashed_messages() %}
+  {% if msgs %}<div class="flashes">{% for m in msgs %}<p class="flash">{{ m }}</p>{% endfor %}</div>{% endif %}
+{% endwith %}
+
+<section class="stats" aria-label="ملخص اليوم">
+  <div class="stat"><b>{{ totals.total }}</b><span>مواعيد النهارده</span></div>
+  <div class="stat"><b>{{ totals.waiting }}</b><span>لسه جاي</span></div>
+  <div class="stat"><b>{{ totals.arrived }}</b><span>حضر</span></div>
+  <div class="stat"><b>{{ totals.noshow }}</b><span>لم يحضر</span></div>
+  <div class="stat"><b>{{ totals.free }}</b><span>ميعاد فاضي</span></div>
+</section>
+
+<nav class="week" aria-label="الأسبوع">
+  {% for w in week %}
+  <a class="day{% if w.is_selected %} on{% endif %}{% if w.is_today %} today{% endif %}" href="{{ url_for('desk', day=w.day.isoformat()) }}">
+    <b>{{ w.weekday }}</b>
+    <span>{{ w.day.day }} {{ months[w.day.month - 1] }}</span>
+    <em>{{ w.booked }} محجوز · {{ w.free }} فاضي</em>
+  </a>
+  {% endfor %}
+</nav>
+
+{% if found %}
+<section class="panel found">
+  <header>
+    <h2>نتيجة البحث: <span dir="ltr">{{ found.query }}</span></h2>
+    <a class="chip-link" href="{{ url_for('desk', day=day.isoformat()) }}">اقفل البحث</a>
+  </header>
+  {% if found.results %}
+    <ul class="results">
+      {% for r in found.results %}
+      <li>
+        <div class="r-when">
+          <b>{{ ar_date(r.when.date()) }}</b>
+          <span>{{ r.when.strftime('%H:%M') }}</span>
+        </div>
+        <div class="r-who">
+          <b>{{ r.patient_name }}</b>
+          <span dir="ltr">{{ r.patient_phone }}</span>
+          <code>{{ r.code }}</code>
+        </div>
+        <div class="r-where">{{ r.doctor_name }} — {{ r.specialty_name }}</div>
+        <div class="r-state">
+          <span class="st {{ r.status }}">{{ status_ar[r.status] }}</span>
+          <a class="chip-link" href="{{ url_for('desk', day=r.when.date().isoformat()) }}">افتح اليوم</a>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="hint">المواعيد مرتبة بالتاريخ. أقرب موعد هو الأول في القايمة.</p>
+  {% else %}
+    <p class="hint">مفيش موعد بالكود أو الرقم ده في الفترة من أسبوع فات لشهرين جايين. جرّب آخر ٤ أرقام من الموبايل.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if panel == 'book' and book %}
+<section class="panel">
+  <header>
+    <h2>حجز هاتفي</h2>
+    <a class="chip-link" href="{{ url_for('desk', day=day.isoformat()) }}">اقفل</a>
+  </header>
+  <form class="picker" method="get" action="{{ url_for('desk') }}">
+    <input type="hidden" name="panel" value="book">
+    <input type="hidden" name="day" value="{{ day.isoformat() }}">
+    <label for="bk-doc">الطبيب</label>
+    <select id="bk-doc" name="doctor" data-autosubmit>
+      {% for d in book.doctors %}
+      <option value="{{ d.id }}" {% if d.id == book.doctor.id %}selected{% endif %}>{{ d.name_ar }} — {{ d.specialty_name }}</option>
+      {% endfor %}
+    </select>
+    <label for="bk-day">اليوم</label>
+    <select id="bk-day" name="panel_day" data-autosubmit>
+      {% for d in book.days %}
+      <option value="{{ d.isoformat() }}" {% if d == book.day %}selected{% endif %}>{{ ar_date(d) }}</option>
+      {% endfor %}
+    </select>
+    <noscript><button class="btn ghost" type="submit">اعرض المواعيد</button></noscript>
+  </form>
+  {% if book.slots %}
+  <form class="bookform" method="post" action="{{ url_for('desk_book') }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="doctor" value="{{ book.doctor.id }}">
+    <label for="bk-slot">الميعاد الفاضي</label>
+    <select id="bk-slot" name="slot" required>
+      {% for s in book.slots %}
+      <option value="{{ s.key }}" {% if s.key == book.slot %}selected{% endif %}>{{ s.label }}</option>
+      {% endfor %}
+    </select>
+    <label for="bk-name">اسم المريض</label>
+    <input id="bk-name" name="name" type="text" required maxlength="80" autocomplete="off">
+    <label for="bk-phone">الموبايل</label>
+    <input id="bk-phone" name="phone" type="tel" required inputmode="numeric" maxlength="14" dir="ltr" placeholder="01xxxxxxxxx">
+    <label for="bk-note">ملاحظة المريض (اختياري)</label>
+    <input id="bk-note" name="note" type="text" maxlength="200" autocomplete="off">
+    <button class="btn" type="submit">سجّل الحجز</button>
+  </form>
+  <p class="hint">الحجز بيتسجل مؤكد ومكتوب عليه «هاتفي»، والكود بيظهر للمريض لو حبيت تديهوله في التليفون.</p>
+  {% else %}
+  <p class="hint">مفيش مواعيد فاضية للطبيب ده في اليوم المختار. جرّب يوم تاني من القايمة.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if panel == 'move' and move %}
+<section class="panel">
+  <header>
+    <h2>نقل موعد {{ move.anchor.patient_name }} — <code>{{ move.anchor.code }}</code></h2>
+    <a class="chip-link" href="{{ url_for('desk', day=day.isoformat()) }}">اقفل</a>
+  </header>
+  <p class="hint">الموعد الحالي: {{ ar_date(move.anchor.when.date()) }} الساعة {{ move.anchor.when.strftime('%H:%M') }} مع {{ move.anchor.doctor_name }}. كود الحجز بيفضل زي ما هو بعد النقل.</p>
+  <form class="picker" method="get" action="{{ url_for('desk') }}">
+    <input type="hidden" name="panel" value="move">
+    <input type="hidden" name="id" value="{{ move.anchor.id }}">
+    <input type="hidden" name="day" value="{{ day.isoformat() }}">
+    <label for="mv-doc">الطبيب</label>
+    <select id="mv-doc" name="doctor" data-autosubmit>
+      {% for d in move.doctors %}
+      <option value="{{ d.id }}" {% if d.id == move.doctor.id %}selected{% endif %}>{{ d.name_ar }} — {{ d.specialty_name }}</option>
+      {% endfor %}
+    </select>
+    <label for="mv-day">اليوم</label>
+    <select id="mv-day" name="panel_day" data-autosubmit>
+      {% for d in move.days %}
+      <option value="{{ d.isoformat() }}" {% if d == move.day %}selected{% endif %}>{{ ar_date(d) }}</option>
+      {% endfor %}
+    </select>
+    <noscript><button class="btn ghost" type="submit">اعرض المواعيد</button></noscript>
+  </form>
+  {% if move.slots %}
+  <form class="bookform" method="post" action="{{ url_for('desk_move', appt_id=move.anchor.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="doctor" value="{{ move.doctor.id }}">
+    <label for="mv-slot">الميعاد الجديد</label>
+    <select id="mv-slot" name="slot" required>
+      {% for s in move.slots %}<option value="{{ s.key }}">{{ s.label }}</option>{% endfor %}
+    </select>
+    <button class="btn" type="submit">انقل الموعد</button>
+  </form>
+  {% else %}
+  <p class="hint">مفيش مواعيد فاضية للطبيب ده في اليوم المختار.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+<div class="docs">
+  {% for s in sections %}
+  <article class="doc" id="doc-{{ s.doctor.id }}">
+    <header class="doc-head">
+      <div>
+        <h3>{{ s.doctor.name_ar }}</h3>
+        <p>{{ s.doctor.specialty_name }} · {{ s.doctor.title_ar }}</p>
+        <p class="hours">{{ s.hours }} · كل ميعاد {{ s.doctor.minutes }} دقيقة</p>
+      </div>
+      <div class="doc-counts">
+        <span>{{ s.counts.total }} محجوز</span>
+        <span>{{ s.counts.arrived }} حضر</span>
+        <span>{{ s.counts.free }} فاضي</span>
+      </div>
+    </header>
+    {% if s.closed %}<p class="closed-note">اليوم مقفول عند الطبيب ده: {{ s.closed }}</p>{% endif %}
+    <ul class="slots">
+      {% for i in s.rows %}
+      <li class="slot{% if i.appt %} taken {{ i.appt.status }}{% elif i.past %} gone{% else %} free{% endif %}">
+        <span class="t" dir="ltr">{{ i.label }}</span>
+        {% if i.appt %}
+          <div class="who">
+            <div class="line1">
+              <b>{{ i.appt.patient_name }}</b>
+              <span class="st {{ i.appt.status }}">{{ status_ar[i.appt.status] }}</span>
+              {% if i.appt.source == 'desk' %}<span class="tag">هاتفي</span>{% endif %}
+            </div>
+            <div class="line2">
+              <a href="tel:{{ i.appt.patient_phone }}" dir="ltr">{{ i.appt.patient_phone }}</a>
+              <span class="dot">·</span>
+              <code>{{ i.appt.code }}</code>
+              {% if i.appt.note %}<span class="dot">·</span><span class="note">{{ i.appt.note }}</span>{% endif %}
+            </div>
+          </div>
+          <form class="acts" method="post" action="{{ url_for('desk_action', appt_id=i.appt.id, action='cancel') }}">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <input type="hidden" name="day" value="{{ day.isoformat() }}">
+            {% if i.appt.status in ('booked', 'confirmed') %}
+              <button class="act go" type="submit" formaction="{{ url_for('desk_action', appt_id=i.appt.id, action='arrived') }}">حضر</button>
+              <button class="act" type="submit" formaction="{{ url_for('desk_action', appt_id=i.appt.id, action='no_show') }}">لم يحضر</button>
+              <a class="act" href="{{ url_for('desk', day=day.isoformat(), panel='move', id=i.appt.id) }}">نقل</a>
+            {% elif i.appt.status == 'no_show' %}
+              <button class="act go" type="submit" formaction="{{ url_for('desk_action', appt_id=i.appt.id, action='arrived') }}">حضر</button>
+            {% endif %}
+            <button class="act danger" type="submit">إلغاء</button>
+          </form>
+        {% elif i.past %}
+          <span class="empty">فات</span>
+        {% else %}
+          <span class="empty">فاضي</span>
+          <a class="act" href="{{ url_for('desk', day=day.isoformat(), panel='book', doctor=s.doctor.id, slot=i.key) }}">احجز</a>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% if s.cancelled %}
+    <details class="cancelled">
+      <summary>ملغي في اليوم ده ({{ s.cancelled|length }})</summary>
+      <ul>
+        {% for a in s.cancelled %}
+        <li><span dir="ltr">{{ a.slot_start[11:] }}</span> {{ a.patient_name }} <code>{{ a.code }}</code></li>
+        {% endfor %}
+      </ul>
+    </details>
+    {% endif %}
+  </article>
+  {% else %}
+  <p class="hint">مفيش أطباء شغالين في اليوم ده. اختار يوم تاني من الشريط فوق.</p>
+  {% endfor %}
+</div>
+
+<footer class="foot">
+  <span>ضوء وهدوء — مكتب الاستقبال</span>
+  <span>المواعيد بتوقيت القاهرة · صفحة اليوم بتعرض كل ميعاد للطبيب، ومعاه اسم المريض ورقمه وكود الحجز</span>
+</footer>
+{% endblock %}

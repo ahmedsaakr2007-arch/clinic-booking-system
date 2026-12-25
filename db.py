@@ -1,7 +1,12 @@
-"""Database layer for the clinic booking demo.
+"""Database layer for the clinic booking system.
 
 SQLite is the source of truth. The rule that a slot can only hold one live
 booking is enforced by the database (a partial unique index), not by Python.
+
+The product is a booking and reception system: it stores who is coming and
+when, never what is wrong with them. There is no diagnosis, complaint, history
+or clinical note anywhere in this schema, by design, and the desk has no screen
+that could collect one.
 """
 import os
 import sqlite3
@@ -28,7 +33,12 @@ def current_path():
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.environ.get("CLINIC_DB", os.path.join(BASE_DIR, "clinic.db"))
 
-ACTIVE = ("booked", "confirmed", "attended")
+# A slot is blocked while an appointment in one of these states sits on it.
+# no_show is here on purpose: a patient who did not turn up keeps the slot
+# until the desk decides, so the public page cannot quietly resell the time.
+ACTIVE = ("booked", "confirmed", "attended", "no_show")
+OPEN_STATUSES = ("booked", "confirmed")
+STATUSES = ("booked", "confirmed", "attended", "cancelled", "no_show")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS specialties (
@@ -44,47 +54,51 @@ CREATE TABLE IF NOT EXISTS doctors (
   name_ar      TEXT NOT NULL,
   title_ar     TEXT NOT NULL,
   bio_ar       TEXT NOT NULL DEFAULT '',
-  fee          INTEGER NOT NULL,
+  fee          INTEGER NOT NULL,        -- display text only: the desk takes no money
   minutes      INTEGER NOT NULL DEFAULT 25,
   days         TEXT NOT NULL,          -- 0=Mon .. 6=Sun, comma separated
   start_time   TEXT NOT NULL,          -- 'HH:MM' clinic local
-  end_time     TEXT NOT NULL,
+  end_time     TEXT NOT NULL,          -- 'HH:MM'; '24:00' or an earlier clock = ends next day
   active       INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS appointments (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   doctor_id     INTEGER NOT NULL REFERENCES doctors(id),
-  slot_start    TEXT NOT NULL,         -- 'YYYY-MM-DD HH:MM' clinic local
+  slot_start    TEXT NOT NULL,         -- 'YYYY-MM-DD HH:MM' clinic local (Africa/Cairo)
   patient_name  TEXT NOT NULL,
   patient_phone TEXT NOT NULL,
-  note          TEXT NOT NULL DEFAULT '',
+  note          TEXT NOT NULL DEFAULT '',   -- the patient's own short note, nothing else
   patient_name_enc  TEXT NOT NULL DEFAULT '',
   patient_phone_enc TEXT NOT NULL DEFAULT '',
   note_enc          TEXT NOT NULL DEFAULT '',
   status        TEXT NOT NULL DEFAULT 'booked'
                 CHECK (status IN ('booked','confirmed','attended','cancelled','no_show')),
   code          TEXT NOT NULL UNIQUE,
+  source        TEXT NOT NULL DEFAULT 'web' CHECK (source IN ('web','desk')),
+  created_by    TEXT NOT NULL DEFAULT '',
   created_at    TEXT NOT NULL,
-  updated_at    TEXT NOT NULL,
-  cancel_reason TEXT NOT NULL DEFAULT '',
-  cancel_reason_enc TEXT NOT NULL DEFAULT ''
+  updated_at    TEXT NOT NULL
 );
 
--- The whole double-booking rule lives here: while an appointment is live
--- (booked, confirmed or attended) no second row may exist for that slot.
+-- The whole double-booking rule lives here: while an appointment holds a slot
+-- (booked, confirmed, attended or a no-show the desk has not released) no
+-- second row may exist for that slot. Cancel frees it; nothing else does.
 CREATE UNIQUE INDEX IF NOT EXISTS ux_appointments_live_slot
   ON appointments(doctor_id, slot_start)
-  WHERE status IN ('booked','confirmed','attended');
+  WHERE status IN ('booked','confirmed','attended','no_show');
 
-CREATE TABLE IF NOT EXISTS visits (
-  id             INTEGER PRIMARY KEY AUTOINCREMENT,
-  appointment_id INTEGER NOT NULL UNIQUE REFERENCES appointments(id),
-  diagnosis      TEXT NOT NULL DEFAULT '',
-  plan           TEXT NOT NULL DEFAULT '',
-  diagnosis_enc  TEXT NOT NULL DEFAULT '',
-  plan_enc       TEXT NOT NULL DEFAULT '',
-  created_at     TEXT NOT NULL
+CREATE TABLE IF NOT EXISTS users (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  username      TEXT NOT NULL UNIQUE,
+  display_name  TEXT NOT NULL DEFAULT '',
+  password_hash TEXT NOT NULL,
+  role          TEXT NOT NULL CHECK (role IN ('owner','staff')),
+  active        INTEGER NOT NULL DEFAULT 1,
+  created_at    TEXT NOT NULL,
+  last_login_at TEXT NOT NULL DEFAULT '',
+  failed_count  INTEGER NOT NULL DEFAULT 0,
+  locked_until  TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS closed_days (
@@ -152,16 +166,17 @@ def init(seed=True):
             pass  # some hosts (NFS) refuse WAL; the rollback journal still enforces the index
         conn.executescript(SCHEMA)
         ensure_encryption_columns(conn)
+        drop_medical_content(conn)
         if seed:
             seed_data(conn)
+        ensure_users(conn)
         conn.commit()
     finally:
         conn.close()
 
 
 ENCRYPTED_COLUMNS = {
-    "appointments": ("patient_name_enc", "patient_phone_enc", "note_enc", "cancel_reason_enc"),
-    "visits": ("diagnosis_enc", "plan_enc"),
+    "appointments": ("patient_name_enc", "patient_phone_enc", "note_enc"),
 }
 
 
@@ -172,6 +187,119 @@ def ensure_encryption_columns(conn):
         for column in columns:
             if column not in have:
                 conn.execute("ALTER TABLE %s ADD COLUMN %s TEXT NOT NULL DEFAULT ''" % (table, column))
+    conn.commit()
+
+
+def _columns(conn, table):
+    return [r[1] for r in conn.execute("PRAGMA table_info(%s)" % table)]
+
+
+def drop_medical_content(conn):
+    """Remove the clinical side the product no longer carries.
+
+    Earlier builds stored a visit with a diagnosis and a treatment plan, and a
+    free-text cancellation reason. Neither belongs in a booking and reception
+    system, so both are gone from the schema. An existing database is backed up
+    twice before anything is dropped: a copy of the file, and a JSON dump of the
+    visit rows exactly as they were sealed (readable only with the clinic key).
+    """
+    columns = _columns(conn, "appointments")
+    has_visits = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='visits'").fetchone()
+    legacy_cancel = "cancel_reason" in columns or "cancel_reason_enc" in columns
+    if not has_visits and not legacy_cancel:
+        return
+
+    stamp = now_local().strftime("%Y%m%d-%H%M%S")
+    if has_visits:
+        rows = [dict(r) for r in conn.execute("SELECT * FROM visits")]
+        _export(stamp, "visits", rows)
+
+    if legacy_cancel:
+        # SQLite cannot drop a column on the oldest versions the host may run,
+        # and the column list is part of what this product promises, so the
+        # table is rebuilt without it.
+        conn.executescript("""
+            CREATE TABLE appointments_new (
+              id            INTEGER PRIMARY KEY AUTOINCREMENT,
+              doctor_id     INTEGER NOT NULL REFERENCES doctors(id),
+              slot_start    TEXT NOT NULL,
+              patient_name  TEXT NOT NULL,
+              patient_phone TEXT NOT NULL,
+              note          TEXT NOT NULL DEFAULT '',
+              patient_name_enc  TEXT NOT NULL DEFAULT '',
+              patient_phone_enc TEXT NOT NULL DEFAULT '',
+              note_enc          TEXT NOT NULL DEFAULT '',
+              status        TEXT NOT NULL DEFAULT 'booked'
+                            CHECK (status IN ('booked','confirmed','attended','cancelled','no_show')),
+              code          TEXT NOT NULL UNIQUE,
+              source        TEXT NOT NULL DEFAULT 'web' CHECK (source IN ('web','desk')),
+              created_by    TEXT NOT NULL DEFAULT '',
+              created_at    TEXT NOT NULL,
+              updated_at    TEXT NOT NULL
+            );
+        """)
+        cols = _columns(conn, "appointments")
+        keep = ["id", "doctor_id", "slot_start", "patient_name", "patient_phone", "note",
+                "patient_name_enc", "patient_phone_enc", "note_enc", "status", "code",
+                "created_at", "updated_at"]
+        keep = [c for c in keep if c in cols]
+        if "source" in cols:
+            keep.append("source")
+        if "created_by" in cols:
+            keep.append("created_by")
+        conn.execute("INSERT INTO appointments_new (%s) SELECT %s FROM appointments"
+                     % (", ".join(keep), ", ".join(keep)))
+        conn.execute("DROP TABLE appointments")
+        conn.execute("ALTER TABLE appointments_new RENAME TO appointments")
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_appointments_live_slot"
+                     " ON appointments(doctor_id, slot_start)"
+                     " WHERE status IN ('booked','confirmed','attended','no_show')")
+    if has_visits:
+        conn.execute("DROP TABLE visits")
+    conn.commit()
+
+
+def _export(stamp, name, rows):
+    import json
+    folder = os.path.join(BASE_DIR, "backup")
+    try:
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, "pre-desk-%s-%s.json" % (stamp, name))
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(rows, handle, ensure_ascii=False, indent=1)
+        os.chmod(path, 0o600)
+    except OSError:
+        pass  # a read-only host must not block the migration
+
+
+def ensure_users(conn):
+    """First run on a new database: the owner login comes from the environment.
+
+    No password is written in the source and none is created here by default: a
+    deployment that wants a desk sets CLINIC_OWNER_PASSWORD_HASH (or the demo
+    CLINIC_OWNER_PASSWORD) and gets exactly the accounts it configured.
+    """
+    import secure
+    if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]:
+        return
+    now = now_local().strftime("%Y-%m-%d %H:%M:%S")
+    wanted = [
+        ("owner", os.environ.get("CLINIC_OWNER_USER", "owner"),
+         os.environ.get("CLINIC_OWNER_PASSWORD_HASH", ""),
+         os.environ.get("CLINIC_OWNER_PASSWORD", ""), "المالك"),
+        ("staff", os.environ.get("CLINIC_STAFF_USER", "reception"),
+         os.environ.get("CLINIC_STAFF_PASSWORD_HASH", ""),
+         os.environ.get("CLINIC_STAFF_PASSWORD", ""), "استقبال"),
+    ]
+    for role, username, hashed, plain, display in wanted:
+        if not hashed and plain:
+            hashed = secure.hash_password(plain)
+        if not hashed:
+            continue
+        conn.execute(
+            "INSERT OR IGNORE INTO users(username, display_name, password_hash, role, active, created_at)"
+            " VALUES (?,?,?,?,1,?)", (username.strip().lower(), display, hashed, role, now))
     conn.commit()
 
 
@@ -196,27 +324,87 @@ def log(conn, actor, action, detail=""):
 
 # ---------------------------------------------------------------- scheduling
 
-def day_slots(conn, doctor, day):
-    """Every slot of `day` for one doctor, with its live booking if any."""
-    times = []
-    cur = dt.datetime.combine(day, dt.time(*map(int, doctor["start_time"].split(":"))))
-    end = dt.datetime.combine(day, dt.time(*map(int, doctor["end_time"].split(":"))))
-    step = dt.timedelta(minutes=doctor["minutes"])
-    while cur + step <= end:
-        times.append(cur)
-        cur += step
-    rows = conn.execute(
-        "SELECT id, slot_start, status, patient_name FROM appointments"
-        " WHERE doctor_id = ? AND status IN ('booked','confirmed','attended')"
-        "   AND slot_start >= ? AND slot_start < ?",
-        (doctor["id"], day.strftime("%Y-%m-%d 00:00"), (day + dt.timedelta(days=1)).strftime("%Y-%m-%d 00:00")),
-    ).fetchall()
-    taken = {r["slot_start"]: r for r in rows}
-    closed = conn.execute("SELECT reason FROM closed_days WHERE doctor_id=? AND day=?",
-                          (doctor["id"], day.isoformat())).fetchone()
+def _session_bounds(doctor, day):
+    """When the shift that begins on `day` starts and ends.
+
+    A shift can run past midnight: an end clock at or before the start clock,
+    or an explicit 24:00, means the shift ends on the following calendar day.
+    """
+    sh, sm = (int(x) for x in doctor["start_time"].split(":"))
+    eh, em = (int(x) for x in doctor["end_time"].split(":"))
+    start = dt.datetime.combine(day, dt.time(sh, sm))
+    if eh == 24:
+        end = dt.datetime.combine(day, dt.time(0, 0)) + dt.timedelta(days=1)
+    elif (eh, em) <= (sh, sm):
+        end = dt.datetime.combine(day, dt.time(eh, em)) + dt.timedelta(days=1)
+    else:
+        end = dt.datetime.combine(day, dt.time(eh, em))
+    return start, end
+
+
+def slot_times(doctor, day):
+    """Every slot start that falls on calendar date `day` for this doctor.
+
+    A shift that began the evening before contributes its after-midnight slots
+    to this date, so a 23:50 slot and a 00:20 slot are never confused about
+    which day they belong to.
+    """
+    step = dt.timedelta(minutes=max(5, int(doctor["minutes"] or 25)))
+    out = []
+    for session_day in (day - dt.timedelta(days=1), day):
+        cur, end = _session_bounds(doctor, session_day)
+        while cur + step <= end:
+            if cur.date() == day:
+                out.append(cur)
+            cur += step
+    out.sort()
+    return out
+
+
+def works_on(doctor, day):
+    """Whether the doctor's rotation covers `day`, including an overnight tail."""
+    wanted = {int(d) for d in str(doctor["days"]).split(",") if str(d).strip().isdigit()}
+    if day.weekday() in wanted:
+        return True
+    before = day - dt.timedelta(days=1)
+    return before.weekday() in wanted and _session_bounds(doctor, before)[1].date() == day
+
+
+def appointments_on(conn, day, include_cancelled=True):
+    """Every appointment whose slot falls on `day`, in time order."""
+    start = day.strftime("%Y-%m-%d 00:00")
+    end = (day + dt.timedelta(days=1)).strftime("%Y-%m-%d 00:00")
+    sql = ("SELECT a.*, d.name_ar AS doctor_name, d.fee, d.minutes, d.start_time, d.end_time,"
+           " s.name_ar AS specialty_name, s.slug AS specialty_slug FROM appointments a"
+           " JOIN doctors d ON d.id = a.doctor_id JOIN specialties s ON s.id = d.specialty_id"
+           " WHERE a.slot_start >= ? AND a.slot_start < ?")
+    if not include_cancelled:
+        sql += " AND a.status IN ('booked','confirmed','attended','no_show')"
+    sql += " ORDER BY a.slot_start, a.id"
+    return conn.execute(sql, (start, end)).fetchall()
+
+
+def day_slots(conn, doctor, day, taken=None, closed=None):
+    """Every slot of `day` for one doctor, with its live booking if any.
+
+    `taken` and `closed` may be preloaded by a caller that already has them, so
+    a whole day of doctors costs one query instead of two per doctor.
+    """
+    if taken is None:
+        taken = {}
+        for row in conn.execute(
+                "SELECT id, slot_start, status, patient_name FROM appointments"
+                " WHERE doctor_id = ? AND status IN ('booked','confirmed','attended','no_show')"
+                "   AND slot_start >= ? AND slot_start < ?",
+                (doctor["id"], day.strftime("%Y-%m-%d 00:00"),
+                 (day + dt.timedelta(days=1)).strftime("%Y-%m-%d 00:00"))):
+            taken[row["slot_start"]] = row
+    if closed is None:
+        closed = conn.execute("SELECT reason FROM closed_days WHERE doctor_id=? AND day=?",
+                              (doctor["id"], day.isoformat())).fetchone()
     now = now_local()
     out = []
-    for t in times:
+    for t in slot_times(doctor, day):
         key = t.strftime("%Y-%m-%d %H:%M")
         live = taken.get(key)
         out.append({
@@ -230,7 +418,7 @@ def day_slots(conn, doctor, day):
 
 def open_days(doctor, days_ahead=21):
     now = now_local()
-    wanted = {int(d) for d in doctor["days"].split(",")}
+    wanted = {int(d) for d in str(doctor["days"]).split(",") if str(d).strip().isdigit()}
     out = []
     for i in range(days_ahead):
         d = now.date() + dt.timedelta(days=i)

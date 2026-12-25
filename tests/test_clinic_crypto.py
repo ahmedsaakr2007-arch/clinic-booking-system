@@ -1,7 +1,7 @@
 """The clinic's personal data, as stored and as shown.
 
-These are the tests that fail if the protection is removed: a phone number or a
-diagnosis written to the database as itself, a changed value shown as if it were
+These are the tests that fail if the protection is removed: a phone number
+written to the database as itself, a changed value shown as if it were
 fine, or a staff password accepted from a plaintext comparison.
 
 Every assertion that reads a page reads it through the app, on the day the
@@ -19,6 +19,8 @@ import pytest
 
 os.environ.setdefault("CLINIC_SECRET", "test-secret-not-a-real-one")
 os.environ.setdefault("CLINIC_STAFF_PASSWORD", "staff-test-pass")
+os.environ.setdefault("CLINIC_STAFF_USER", "staff")
+os.environ.setdefault("CLINIC_OWNER_PASSWORD", "owner-test-pass")
 os.environ.setdefault("CLINIC_KEYFILE", os.path.join(tempfile.mkdtemp(), "clinic.key"))
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -78,14 +80,14 @@ def day_of(code):
 
 
 def login_staff(client):
-    token = csrf_of(client.get("/staff/login"))
-    return client.post("/staff/login", data={"csrf": token, "username": "staff",
+    token = csrf_of(client.get("/desk/login"))
+    return client.post("/desk/login", data={"csrf": token, "username": "staff",
                                             "password": "staff-test-pass"})
 
 
 def board(client, day):
     assert login_staff(client).status_code == 302
-    return client.get("/staff?day=" + day).get_data(as_text=True)
+    return client.get("/desk?day=" + day).get_data(as_text=True)
 
 
 def raw_db(path):
@@ -138,32 +140,21 @@ def test_a_changed_value_is_not_shown_as_the_patient(client):
 
 
 def test_staff_login_compares_through_the_hash(client):
-    token = csrf_of(client.get("/staff/login"))
-    wrong = client.post("/staff/login", data={"csrf": token, "username": "staff", "password": "nope"})
+    token = csrf_of(client.get("/desk/login"))
+    wrong = client.post("/desk/login", data={"csrf": token, "username": "staff", "password": "nope"})
     assert wrong.status_code == 200 and "غلط" in wrong.get_data(as_text=True)
     assert login_staff(client).status_code == 302
-    assert client.get("/staff").status_code == 200
+    assert client.get("/desk").status_code == 200
 
 
-def test_staff_password_is_not_kept_as_plaintext():
-    assert clinic.STAFF_PASSWORD_HASH.startswith("$argon2id$")
-    assert not hasattr(clinic, "STAFF_PASSWORD")
-
-
-def test_a_visit_is_sealed_and_reads_back(client):
-    response, _ = book(client)
-    appt = db.connect().execute("SELECT id FROM appointments WHERE code=?",
-                                (code_of(response),)).fetchone()
-    assert login_staff(client).status_code == 302
-    token = csrf_of(client.get("/staff/visit/%d" % appt["id"]))
-    posted = client.post("/staff/visit/%d" % appt["id"],
-                         data={"csrf": token, "diagnosis": "ارتفاع ضغط متابعة",
-                               "plan": "دواء صباحًا ومراجعة بعد أسبوعين"})
-    assert posted.status_code == 302
-    raw = raw_db(db.DB_PATH)
-    assert "ارتفاع ضغط".encode("utf-8") not in raw
-    page = client.get("/staff/visit/%d" % appt["id"]).get_data(as_text=True)
-    assert "ارتفاع ضغط متابعة" in page and "مراجعة بعد أسبوعين" in page
+def test_staff_password_is_not_kept_as_plaintext(client):
+    conn = db.connect()
+    try:
+        stored = conn.execute("SELECT password_hash FROM users WHERE username = 'staff'").fetchone()
+    finally:
+        conn.close()
+    assert stored and stored["password_hash"].startswith("$argon2id$")
+    assert "staff-test-pass" not in stored["password_hash"]
 
 
 def test_rows_from_before_encryption_still_read(client):
@@ -186,9 +177,6 @@ def test_migration_seals_what_is_there_and_the_app_reads_it_back(client):
         "INSERT INTO appointments(doctor_id, slot_start, patient_name, patient_phone, note, status,"
         " code, created_at, updated_at) VALUES (?,?,?,?,?,'attended','MIG111','2026-12-15 10:00:00',"
         " '2026-12-15 10:00:00')", (doctor_id, slot, "حالة قديمة", "01011112222", "ملاحظة قديمة"))
-    appt_id = conn.execute("SELECT id FROM appointments WHERE code='MIG111'").fetchone()["id"]
-    conn.execute("INSERT INTO visits(appointment_id, diagnosis, plan, created_at) VALUES (?,?,?,'x')",
-                 (appt_id, "تشخيص قديم", "خطة قديمة"))
     conn.commit()
     conn.close()
 
@@ -197,16 +185,14 @@ def test_migration_seals_what_is_there_and_the_app_reads_it_back(client):
 
     assert migrate_encrypt.migrate(db.DB_PATH) == 0
     raw = raw_db(db.DB_PATH)
-    assert b"01011112222" not in raw and "تشخيص قديم".encode("utf-8") not in raw
+    assert b"01011112222" not in raw
 
-    # Read back through the app itself, on the day the row is on: the ticket,
-    # the staff board and the visit page.
+    # Read back through the app itself, on the day the row is on: the ticket
+    # and the desk.
     ticket = client.get("/t/MIG111").get_data(as_text=True)
     assert "222" in ticket and "01011112222" not in ticket
     staff_view = board(client, slot[:10])
     assert "حالة قديمة" in staff_view and "01011112222" in staff_view
-    visit = client.get("/staff/visit/%d" % appt_id).get_data(as_text=True)
-    assert "تشخيص قديم" in visit and "خطة قديمة" in visit
     assert migrate_encrypt.verify(db.DB_PATH) == 0
 
 

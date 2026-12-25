@@ -1,0 +1,24 @@
+{% extends "desk_base.html" %}
+{% block title %}دخول مكتب الاستقبال — ضوء وهدوء{% endblock %}
+{% block bodyclass %}login-page{% endblock %}
+{% block shell %}
+<main class="login">
+  <div class="login-card">
+    <div class="login-brand">
+      <i aria-hidden="true">ض</i>
+      <div><b>ضوء وهدوء</b><small>مكتب الاستقبال</small></div>
+    </div>
+    {% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+    <form method="post" action="{{ url_for('desk_login') }}" autocomplete="off">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      {% if request.args.get('next') %}<input type="hidden" name="next" value="{{ request.args.get('next') }}">{% endif %}
+      <label for="u">اسم المستخدم</label>
+      <input id="u" name="username" type="text" required autocapitalize="none" autocomplete="username" dir="ltr">
+      <label for="p">كلمة السر</label>
+      <input id="p" name="password" type="password" required autocomplete="current-password" dir="ltr">
+      <button class="btn full" type="submit">دخول</button>
+    </form>
+    <p class="login-note">الصفحة دي لمكتب العيادة بس. المرضى بيحجزوا من <a href="{{ url_for('index') }}">صفحة الحجز</a>.</p>
+  </div>
+</main>
+{% endblock %}

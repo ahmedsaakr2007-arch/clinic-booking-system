@@ -1,8 +1,10 @@
-"""نظام حجز مواعيد العيادة — Flask app (demo).
+"""نظام حجز مواعيد العيادة — Flask app.
 
-Two faces:
+Three faces:
   * patient side  /            browse specialties, doctors, slots, book, follow the booking
-  * staff side    /staff       today's board, confirm / attend / cancel, record visits, close a day
+  * desk side     /desk        today, doctor by doctor: arrived, no-show, cancel, move,
+                               phone bookings, patient lookup  (see desk.py)
+  * demo          /demo/start  a stranger's own throwaway copy of the whole system
 """
 import os
 import re
@@ -15,10 +17,14 @@ import datetime as dt
 from flask import (Flask, abort, flash, redirect, render_template, request,
                    session, url_for)
 
+import clinic_core as core
 import db
 import demo
 import observability
 import secure
+from clinic_core import (WEEKDAYS, MONTHS, STATUS_AR, ar_date, ar_date_short,
+                         check_csrf, clean_phone, csrf_token, mask_phone,
+                         parse_day)
 
 app = Flask(__name__)
 _secret = os.environ.get("CLINIC_SECRET")
@@ -31,6 +37,7 @@ app.secret_key = _secret
 app.config["SESSION_COOKIE_SECURE"] = True
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["PERMANENT_SESSION_LIFETIME"] = dt.timedelta(hours=12)
 
 # Errors go to the dashboard only when the host set SENTRY_DSN, and never with a
 # patient's name, phone or note inside them.
@@ -40,24 +47,6 @@ observability.init_app(app)
 # same database can be compared with it: the same id is the same key.
 app.logger.info("encryption key: %s (id %s)", secure.KEY_SOURCE, secure.KEYRING.kid)
 
-# Staff access. The demo login exists only when the deployment says it is a demo
-# (CLINIC_DEMO_MODE=1). Anywhere else there is no default password at all: with
-# no CLINIC_STAFF_PASSWORD set, the staff area stays shut rather than falling
-# back to a password everybody can read in the source.
-#
-# The password is compared as an Argon2id hash, never as plaintext: set
-# CLINIC_STAFF_PASSWORD_HASH (the hash) on a real deployment, or
-# CLINIC_STAFF_PASSWORD (the password, demo only) and it is hashed in memory at
-# boot. Nothing plaintext is kept in memory or written anywhere.
-DEMO_MODE = os.environ.get("CLINIC_DEMO_MODE", "").strip() == "1"
-STAFF_USER = os.environ.get("CLINIC_STAFF_USER", "staff")
-STAFF_PASSWORD_HASH = os.environ.get("CLINIC_STAFF_PASSWORD_HASH", "")
-if not STAFF_PASSWORD_HASH and os.environ.get("CLINIC_STAFF_PASSWORD"):
-    STAFF_PASSWORD_HASH = secure.hash_password(os.environ["CLINIC_STAFF_PASSWORD"])
-
-WEEKDAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
-MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
-          "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
 # A booking code is six characters, so the code is the only thing standing
 # between a stranger and somebody's booking. Failed code lookups are counted per
 # client address; a real visitor who mistypes a few times and then gets it right
@@ -69,23 +58,6 @@ _lookup_lock = threading.Lock()
 _lookup_fails = {}
 
 
-def _client_addr():
-    """The visitor's own address.
-
-    The app sits behind the host's front-end proxy, which is the only thing that
-    can see the real client; the connection address is the proxy's and is the
-    same for every visitor. So take the last hop the proxy recorded. The last
-    entry is the one the proxy itself appended, which a client cannot forge by
-    sending its own header.
-    """
-    fwd = request.headers.get("X-Forwarded-For", "")
-    if fwd:
-        hops = [h.strip() for h in fwd.split(",") if h.strip()]
-        if hops:
-            return hops[-1]
-    return request.remote_addr or "unknown"
-
-
 def _recent_fails(addr, now):
     return [t for t in _lookup_fails.get(addr, ()) if now - t < LOOKUP_WINDOW]
 
@@ -93,12 +65,12 @@ def _recent_fails(addr, now):
 def lookup_blocked():
     now = time.time()
     with _lookup_lock:
-        return len(_recent_fails(_client_addr(), now)) >= LOOKUP_MAX_FAILS
+        return len(_recent_fails(core.client_addr(), now)) >= LOOKUP_MAX_FAILS
 
 
 def lookup_failed():
     now = time.time()
-    addr = _client_addr()
+    addr = core.client_addr()
     with _lookup_lock:
         hits = _recent_fails(addr, now)
         hits.append(now)
@@ -110,34 +82,22 @@ def lookup_failed():
 
 def lookup_cleared():
     with _lookup_lock:
-        _lookup_fails.pop(_client_addr(), None)
+        _lookup_fails.pop(core.client_addr(), None)
 
 
 TOO_MANY = "محاولات كتير في وقت قصير. استنى شوية وجرب تاني."
 
-STATUS_AR = {"booked": "محجوز — في انتظار تأكيد العيادة",
-             "confirmed": "مؤكد",
-             "attended": "حضر — تم تسجيل الزيارة",
-             "cancelled": "ملغي",
-             "no_show": "لم يحضر"}
-
 
 @app.template_filter("mask_phone")
-def mask_phone(value):
-    """A ticket only ever shows the tail of the number: enough to recognise it,
-    nothing a stranger could use."""
-    digits = re.sub(r"\D", "", value or "")
-    if len(digits) <= 3:
-        return digits
-    return "•" * (len(digits) - 3) + digits[-3:]
+def _mask_phone(value):
+    return mask_phone(value)
 
 
-def ar_date(d):
-    return f"{WEEKDAYS[d.weekday()]}، {d.day} {MONTHS[d.month - 1]}"
-
-
-app.jinja_env.globals.update(ar_date=ar_date, STATUS_AR=STATUS_AR,
-                             today=db.now_local().date(), now=db.now_local())
+app.jinja_env.globals.update(
+    ar_date=ar_date, ar_date_short=ar_date_short, months=MONTHS, weekdays=WEEKDAYS,
+    STATUS_AR=STATUS_AR, status_ar=core.STATUS_AR, STATUS_PATIENT=core.STATUS_PATIENT,
+    today=db.now_local().date(), now=db.now_local(),
+    tomorrow=db.now_local().date() + dt.timedelta(days=1), csrf_token=csrf_token)
 
 
 @app.before_request
@@ -153,7 +113,6 @@ def _demo_session():
     path = demo.path(token)
     if not path:
         session.pop("demo", None)
-        session.pop("staff", None)
         flash("خلصت الجلسة التجريبية. تقدر تبدأ واحدة جديدة من الصفحة الرئيسية.")
         return redirect(url_for("index"))
     db.set_path(path)
@@ -188,38 +147,22 @@ def _security_headers(resp):
 
     A meta tag cannot enforce frame-ancestors: browsers ignore it there. Sent as
     a header it is enforced, and X-Frame-Options covers the browsers that never
-    look at frame-ancestors at all.
+    look at frame-ancestors at all. The desk and the demo copies also tell every
+    crawler to stay out: the desk is not linked from the public pages and must
+    not turn up in a search result.
     """
     resp.headers.setdefault("Content-Security-Policy", CSP)
     resp.headers.setdefault("X-Frame-Options", "DENY")
     resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
     resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    if request.path.startswith("/desk") or request.path.startswith("/demo"):
+        resp.headers.setdefault("X-Robots-Tag", "noindex, nofollow, noarchive")
+        resp.headers.setdefault("Cache-Control", "no-store")
     return resp
 
 
 # ------------------------------------------------------------------ helpers
-
-def csrf_token():
-    if "csrf" not in session:
-        session["csrf"] = secrets.token_urlsafe(16)
-    return session["csrf"]
-
-
-app.jinja_env.globals["csrf_token"] = csrf_token
-
-
-def check_csrf():
-    if request.form.get("csrf") != session.get("csrf"):
-        abort(400, "الجلسة انتهت، جرّب تاني.")
-
-
-def clean_phone(raw):
-    digits = re.sub(r"[^0-9]", "", raw or "")
-    if digits.startswith("20"):
-        digits = "0" + digits[2:]
-    return digits if re.fullmatch(r"01[0125][0-9]{8}", digits) else None
-
 
 def new_code(conn):
     alphabet = "ACDEFGHJKLMNPQRSTUVWXY3456789"
@@ -237,13 +180,6 @@ def doctor_or_404(conn, doctor_id):
     if not row:
         abort(404)
     return row
-
-
-def parse_day(raw):
-    try:
-        return dt.date.fromisoformat(raw)
-    except (TypeError, ValueError):
-        return db.now_local().date()
 
 
 # ------------------------------------------------------------- patient side
@@ -376,7 +312,8 @@ def book_submit(doctor_id):
             # row id is part of the seal; the plaintext columns stay empty.
             cur = conn.execute(
                 "INSERT INTO appointments(doctor_id, slot_start, patient_name, patient_phone,"
-                " note, status, code, created_at, updated_at) VALUES (?,?,?,?,?,'booked',?,?,?)",
+                " note, status, code, source, created_by, created_at, updated_at)"
+                " VALUES (?,?,?,?,?,'booked',?,'web','patient',?,?)",
                 (doctor_id, slot.strftime("%Y-%m-%d %H:%M"), "", "", "",
                  new_code(conn), now, now))
             secure.seal_appointment(conn, cur.lastrowid,
@@ -450,10 +387,8 @@ def ticket_cancel(code):
         if not row:
             abort(404)
         if row["status"] in ("booked", "confirmed"):
-            conn.execute("UPDATE appointments SET status='cancelled', cancel_reason='',"
-                         " cancel_reason_enc=?, updated_at=? WHERE id = ?",
-                         (secure.seal("appointments", row["id"], "cancel_reason", "ألغاه المريض"),
-                          db.now_local().strftime("%Y-%m-%d %H:%M:%S"), row["id"]))
+            conn.execute("UPDATE appointments SET status='cancelled', updated_at=? WHERE id = ?",
+                         (db.now_local().strftime("%Y-%m-%d %H:%M:%S"), row["id"]))
             db.log(conn, "patient", "cancel", f"appt {row['id']}")
             conn.commit()
             flash("الموعد اتلغى، والميعاد رجع متاح تاني.")
@@ -470,15 +405,14 @@ def ticket_cancel(code):
 def demo_start():
     """Walk a stranger straight into a copy of the clinic. No signup, no code."""
     check_csrf()
-    token = demo.start(_client_addr())
+    token = demo.start(core.client_addr())
     if not token:
         return render_template("demo_busy.html"), 429
     session.clear()
     session["demo"] = token
-    session["staff"] = "demo"
     session["csrf"] = secrets.token_urlsafe(16)
     day = demo.board_day(token)
-    return redirect(url_for("staff_board", day=day) if day else url_for("staff_board"))
+    return redirect(url_for("desk", day=day) if day else url_for("desk"))
 
 
 @app.post("/demo/exit")
@@ -494,170 +428,6 @@ def _demo_flag():
     return {"demo_active": bool(session.get("demo"))}
 
 
-# --------------------------------------------------------------- staff side
-
-def staff_required():
-    if not session.get("staff"):
-        return redirect(url_for("staff_login", next=request.path))
-    return None
-
-
-@app.route("/staff/login", methods=["GET", "POST"])
-def staff_login():
-    if not STAFF_PASSWORD_HASH:
-        return render_template("staff_login.html", error=None, not_configured=True), 503
-    error = None
-    if request.method == "POST":
-        check_csrf()
-        if (secrets.compare_digest(request.form.get("username", "").strip(), STAFF_USER)
-                and secure.verify_password(STAFF_PASSWORD_HASH, request.form.get("password", ""))):
-            session["staff"] = STAFF_USER
-            return redirect(request.args.get("next") or url_for("staff_board"))
-        error = "الاسم أو كلمة السر غلط."
-    return render_template("staff_login.html", error=error, demo_mode=DEMO_MODE)
-
-
-@app.post("/staff/logout")
-def staff_logout():
-    session.pop("staff", None)
-    return redirect(url_for("index"))
-
-
-@app.get("/staff")
-def staff_board():
-    guard = staff_required()
-    if guard:
-        return guard
-    day = parse_day(request.args.get("day")) if request.args.get("day") else db.now_local().date()
-    conn = db.connect()
-    try:
-        doctors = conn.execute(
-            "SELECT d.*, s.name_ar AS specialty_name FROM doctors d"
-            " JOIN specialties s ON s.id = d.specialty_id WHERE d.active = 1"
-            " ORDER BY s.id, d.name_ar").fetchall()
-        appts = conn.execute(
-            "SELECT a.*, d.name_ar AS doctor_name, s.name_ar AS specialty_name,"
-            " v.id AS visit_id FROM appointments a"
-            " JOIN doctors d ON d.id = a.doctor_id JOIN specialties s ON s.id = d.specialty_id"
-            " LEFT JOIN visits v ON v.appointment_id = a.id"
-            " WHERE a.slot_start >= ? AND a.slot_start < ?"
-            " ORDER BY a.slot_start",
-            (day.strftime("%Y-%m-%d 00:00"), (day + dt.timedelta(days=1)).strftime("%Y-%m-%d 00:00")),
-        ).fetchall()
-        appts = [secure.open_row(a, "appointments") for a in appts]
-        closed = {r["doctor_id"]: r["reason"] for r in conn.execute(
-            "SELECT doctor_id, reason FROM closed_days WHERE day = ?", (day.isoformat(),))}
-    finally:
-        conn.close()
-    counts = {
-        "total": len(appts),
-        "waiting": sum(1 for a in appts if a["status"] == "booked"),
-        "confirmed": sum(1 for a in appts if a["status"] == "confirmed"),
-        "attended": sum(1 for a in appts if a["status"] == "attended"),
-        "cancelled": sum(1 for a in appts if a["status"] in ("cancelled", "no_show")),
-    }
-    return render_template("staff_board.html", day=day, doctors=doctors, appts=appts,
-                           counts=counts, closed=closed,
-                           prev=day - dt.timedelta(days=1), nxt=day + dt.timedelta(days=1))
-
-
-@app.post("/staff/appt/<int:appt_id>/<action>")
-def staff_action(appt_id, action):
-    guard = staff_required()
-    if guard:
-        return guard
-    check_csrf()
-    transitions = {"confirm": "confirmed", "cancel": "cancelled", "no_show": "no_show"}
-    if action not in transitions:
-        abort(400)
-    conn = db.connect()
-    try:
-        row = conn.execute("SELECT * FROM appointments WHERE id = ?", (appt_id,)).fetchone()
-        if not row:
-            abort(404)
-        reason = "ألغته العيادة" if action == "cancel" else ""
-        conn.execute("UPDATE appointments SET status=?, cancel_reason='', cancel_reason_enc=?,"
-                     " updated_at=? WHERE id=?",
-                     (transitions[action],
-                      secure.seal("appointments", appt_id, "cancel_reason", reason) if reason else "",
-                      db.now_local().strftime("%Y-%m-%d %H:%M:%S"), appt_id))
-        db.log(conn, session["staff"], action, f"appt {appt_id}")
-        conn.commit()
-        flash("اتحدث حالة الموعد.")
-    finally:
-        conn.close()
-    return redirect(request.form.get("back") or url_for("staff_board"))
-
-
-@app.route("/staff/visit/<int:appt_id>", methods=["GET", "POST"])
-def staff_visit(appt_id):
-    guard = staff_required()
-    if guard:
-        return guard
-    conn = db.connect()
-    try:
-        row = conn.execute(
-            "SELECT a.*, d.name_ar AS doctor_name, d.fee FROM appointments a"
-            " JOIN doctors d ON d.id = a.doctor_id WHERE a.id = ?", (appt_id,)).fetchone()
-        if not row:
-            abort(404)
-        row = secure.open_row(row, "appointments")
-        if request.method == "POST":
-            check_csrf()
-            diagnosis = (request.form.get("diagnosis") or "").strip()[:1000]
-            plan = (request.form.get("plan") or "").strip()[:1000]
-            now = db.now_local().strftime("%Y-%m-%d %H:%M:%S")
-            conn.execute("INSERT OR REPLACE INTO visits(appointment_id, diagnosis, plan, created_at)"
-                         " VALUES (?,?,?,?)", (appt_id, "", "", now))
-            visit_id = conn.execute("SELECT id FROM visits WHERE appointment_id = ?",
-                                    (appt_id,)).fetchone()["id"]
-            secure.seal_visit(conn, visit_id, diagnosis, plan)
-            conn.execute("UPDATE appointments SET status='attended', updated_at=? WHERE id=?",
-                         (now, appt_id))
-            db.log(conn, session["staff"], "attend", f"appt {appt_id}")
-            conn.commit()
-            flash("اتسجلت الزيارة، والموعد بقى حاضر.")
-            return redirect(url_for("staff_board", day=row["slot_start"][:10]))
-        visit = conn.execute("SELECT * FROM visits WHERE appointment_id = ?", (appt_id,)).fetchone()
-        if visit:
-            visit = secure.open_row(visit, "visits")
-    finally:
-        conn.close()
-    slot = dt.datetime.strptime(row["slot_start"], "%Y-%m-%d %H:%M")
-    return render_template("staff_visit.html", a=row, visit=visit, slot=slot)
-
-
-@app.post("/staff/close-day")
-def staff_close_day():
-    guard = staff_required()
-    if guard:
-        return guard
-    check_csrf()
-    try:
-        doctor_id = int(request.form.get("doctor_id", ""))
-    except ValueError:
-        abort(400)
-    day = parse_day(request.form.get("day"))
-    reason = (request.form.get("reason") or "").strip()[:200] or "إغلاق يوم"
-    conn = db.connect()
-    try:
-        now = db.now_local().strftime("%Y-%m-%d %H:%M:%S")
-        conn.execute("INSERT OR REPLACE INTO closed_days(doctor_id, day, reason, created_at)"
-                     " VALUES (?,?,?,?)", (doctor_id, day.isoformat(), reason, now))
-        cur = conn.execute(
-            "UPDATE appointments SET status='cancelled', cancel_reason=?, updated_at=?"
-            " WHERE doctor_id=? AND slot_start >= ? AND slot_start < ?"
-            "   AND status IN ('booked','confirmed')",
-            (f"العيادة مقفولة: {reason}", now, doctor_id,
-             day.strftime("%Y-%m-%d 00:00"), (day + dt.timedelta(days=1)).strftime("%Y-%m-%d 00:00")))
-        db.log(conn, session["staff"], "close-day", f"doctor {doctor_id} {day} cancelled={cur.rowcount}")
-        conn.commit()
-        flash(f"اتقفل اليوم، واتلغى {cur.rowcount} موعد لسه ما اتأكدش.")
-    finally:
-        conn.close()
-    return redirect(url_for("staff_board", day=day.isoformat()))
-
-
 @app.get("/healthz")
 def healthz():
     conn = db.connect()
@@ -668,19 +438,17 @@ def healthz():
     return {"ok": True, "doctors": n, "time": db.now_local().isoformat()}
 
 
+
+
+# The reception desk: one screen, a login, and the owner's settings page.
+import desk as _desk  # noqa: E402
+
+_desk.register(app)
+
 if __name__ == "__main__":
+    # Local runs only: CLINIC_LOCAL_TLS=1 serves this one process over a
+    # throwaway certificate so a test run can speak HTTPS, the way the app
+    # insists on everywhere else. The WSGI host never takes this path.
     db.init()
-    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=False)
-
-
-# ------------------------------------------------------- staff editing page
-# Services, prices, hours and doctors are edited from /staff/edit. Registered
-# here so the app is complete on import (tests and the WSGI host both get it).
-try:
-    import staff_edit as _staff_edit
-
-    _staff_edit.register(app)
-except Exception as _exc:  # the booking side must never depend on this page
-    import sys as _sys
-
-    print("staff_edit failed to register:", repr(_exc), file=_sys.stderr)
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=False,
+            ssl_context="adhoc" if os.environ.get("CLINIC_LOCAL_TLS") == "1" else None)

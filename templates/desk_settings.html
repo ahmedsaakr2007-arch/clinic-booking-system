@@ -1,0 +1,105 @@
+{% extends "desk_base.html" %}
+{% block title %}إعدادات العيادة — ضوء وهدوء{% endblock %}
+{% block bodyclass %}settings-page{% endblock %}
+{% block shell %}
+<header class="bar">
+  <div class="bar-id">
+    <i aria-hidden="true">ض</i>
+    <div><b>ضوء وهدوء</b><small>الإعدادات · {{ user.n }}</small></div>
+  </div>
+  <div class="bar-tools">
+    <a class="btn ghost" href="{{ url_for('desk') }}">رجوع لمكتب الاستقبال</a>
+    <form method="post" action="{{ url_for('desk_logout') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <button class="btn ghost" type="submit">خروج</button>
+    </form>
+  </div>
+</header>
+
+{% with msgs = get_flashed_messages() %}
+  {% if msgs %}<div class="flashes">{% for m in msgs %}<p class="flash">{{ m }}</p>{% endfor %}</div>{% endif %}
+{% endwith %}
+
+<main class="settings">
+  <p class="hint">الصفحة دي للمالك بس. الأسعار والمواعيد اللي بتتحفظ هنا هي اللي المرضى بيشوفوها في صفحة الحجز بعد التحديث.</p>
+
+  <section>
+    <h2>الخدمات</h2>
+    {% for s in specs %}
+    <form class="card" method="post" action="{{ url_for('desk_specialty', spec_id=s.id) }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <label for="sn-{{ s.id }}">اسم الخدمة</label>
+      <input id="sn-{{ s.id }}" name="name_ar" value="{{ s.name_ar }}" maxlength="80" required>
+      <label for="sb-{{ s.id }}">وصف قصير</label>
+      <input id="sb-{{ s.id }}" name="blurb_ar" value="{{ s.blurb_ar }}" maxlength="400">
+      <button class="btn" type="submit">حفظ</button>
+    </form>
+    {% endfor %}
+  </section>
+
+  <section>
+    <h2>الأطباء والأسعار والمواعيد</h2>
+    {% for d in doctors %}
+    <form class="card doctor" method="post" action="{{ url_for('desk_doctor', doctor_id=d.id) }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <div class="grid2">
+        <div><label for="dn-{{ d.id }}">الاسم</label><input id="dn-{{ d.id }}" name="name_ar" value="{{ d.name_ar }}" maxlength="80" required></div>
+        <div><label for="dt-{{ d.id }}">اللقب</label><input id="dt-{{ d.id }}" name="title_ar" value="{{ d.title_ar }}" maxlength="80" required></div>
+        <div><label for="ds-{{ d.id }}">الخدمة</label>
+          <select id="ds-{{ d.id }}" name="specialty_id">
+            {% for s in specs %}<option value="{{ s.id }}" {% if s.id == d.specialty_id %}selected{% endif %}>{{ s.name_ar }}</option>{% endfor %}
+          </select>
+        </div>
+        <div><label for="df-{{ d.id }}">سعر الكشف (جنيه)</label><input id="df-{{ d.id }}" name="fee" type="number" min="0" max="100000" value="{{ d.fee }}" required></div>
+        <div><label for="dm-{{ d.id }}">مدة الميعاد (دقيقة)</label><input id="dm-{{ d.id }}" name="minutes" type="number" min="5" max="180" value="{{ d.minutes }}" required></div>
+        <div><label for="db-{{ d.id }}">نبذة</label><input id="db-{{ d.id }}" name="bio_ar" value="{{ d.bio_ar }}" maxlength="400"></div>
+        <div><label for="dst-{{ d.id }}">بداية العمل</label><input id="dst-{{ d.id }}" name="start_time" value="{{ d.start_time }}" pattern="[0-2][0-9]:[0-5][0-9]" dir="ltr" required></div>
+        <div><label for="den-{{ d.id }}">نهاية العمل</label><input id="den-{{ d.id }}" name="end_time" value="{{ d.end_time }}" pattern="([0-2][0-9]:[0-5][0-9]|24:00)" dir="ltr" required>
+          <small class="hint">لو النهاية أقدم من البداية، الشفت بيكمل بعد نص الليل.</small></div>
+      </div>
+      <fieldset class="days">
+        <legend>أيام العمل</legend>
+        {% set on = d.days.split(',') %}
+        {% for i in range(7) %}
+        <label><input type="checkbox" name="days" value="{{ i }}" {% if (i|string) in on %}checked{% endif %}> {{ days_ar[i] }}</label>
+        {% endfor %}
+      </fieldset>
+      <label class="inline"><input type="checkbox" name="active" value="1" {% if d.active %}checked{% endif %}> الطبيب شغال</label>
+      <button class="btn" type="submit">حفظ بيانات الطبيب</button>
+    </form>
+    {% endfor %}
+  </section>
+
+  <section>
+    <h2>إضافة طبيب</h2>
+    <form class="card doctor" method="post" action="{{ url_for('desk_doctor_new') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <div class="grid2">
+        <div><label for="nn">الاسم</label><input id="nn" name="name_ar" maxlength="80" required></div>
+        <div><label for="nt">اللقب</label><input id="nt" name="title_ar" maxlength="80" required></div>
+        <div><label for="ns">الخدمة</label>
+          <select id="ns" name="specialty_id">{% for s in specs %}<option value="{{ s.id }}">{{ s.name_ar }}</option>{% endfor %}</select>
+        </div>
+        <div><label for="nf">سعر الكشف (جنيه)</label><input id="nf" name="fee" type="number" min="0" max="100000" value="250" required></div>
+        <div><label for="nm">مدة الميعاد (دقيقة)</label><input id="nm" name="minutes" type="number" min="5" max="180" value="25" required></div>
+        <div><label for="nb">نبذة</label><input id="nb" name="bio_ar" maxlength="400"></div>
+        <div><label for="nst">بداية العمل</label><input id="nst" name="start_time" value="09:00" pattern="[0-2][0-9]:[0-5][0-9]" dir="ltr" required></div>
+        <div><label for="nen">نهاية العمل</label><input id="nen" name="end_time" value="14:00" pattern="([0-2][0-9]:[0-5][0-9]|24:00)" dir="ltr" required></div>
+      </div>
+      <fieldset class="days">
+        <legend>أيام العمل</legend>
+        {% for i in range(7) %}
+        <label><input type="checkbox" name="days" value="{{ i }}"> {{ days_ar[i] }}</label>
+        {% endfor %}
+      </fieldset>
+      <label class="inline"><input type="checkbox" name="active" value="1" checked> الطبيب شغال</label>
+      <button class="btn" type="submit">أضف الطبيب</button>
+    </form>
+  </section>
+
+  <section>
+    <h2>حدود النسخة دي</h2>
+    <p class="hint">مكتب الاستقبال بيسجل مين جاي امتى وبس: اسم، موبايل، ملاحظة المريض، وحالة الموعد. مفيش تشخيص ولا تاريخ مرضي ولا مرفقات، ومفيش دفع ولا فواتير. الإلغاء و«لم يحضر» حالات والصف بيفضل موجود؛ مفيش حذف ولا تصدير في النسخة دي.</p>
+  </section>
+</main>
+{% endblock %}

@@ -37,6 +37,3 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
 ENTRYPOINT ["/app/entrypoint.sh"]
 # One process, four threads: SQLite is one file and the app serialises its own writes.
 CMD ["sh", "-c", "exec gunicorn --bind 0.0.0.0:${PORT:-8080} --workers 1 --threads 4 --timeout 60 --access-logfile - wsgi:app"]
-
-# Temporary gate test: this layer must fail the build.
-RUN echo "deliberate build failure to test the deploy gate" && exit 1

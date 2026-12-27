@@ -62,3 +62,25 @@ cannot be read. Steps 1 and 2 are one deploy for that reason.
 diagnosis is stored as itself, if a changed value is shown as the patient's, if
 the staff password is compared as plaintext, or if the migration does not seal
 what is already there.
+
+## Rotation: not possible today, and it has to be
+
+One key, one generation. `secure.py` calls `crypto_std.load_keyring("CLINIC_KEY", ...)`
+and passes no previous-key slot, so replacing `CLINIC_KEY` with a new key makes
+every row already written read as `[unreadable]`. A system holding patients'
+names and phones with a key that can never be changed has no answer if that key
+is ever exposed, and re-sealing by hand is not an answer either.
+
+`crypto_std.load_keyring` already accepts `previous_env_var`, so the first half
+is small: pass `CLINIC_PREVIOUS_KEY` through `secure.py` and hand it to
+`load_keyring`, so old rows stay readable while new writes use the new key.
+
+The second half is a re-seal migration: walk every appointment, decrypt each
+sealed field with whichever key opens it, rewrite it under the current key,
+print how many rows moved and how many could not be opened, and offer a
+`--verify` pass that exits non-zero if anything is left under a retired key —
+the same shape as `migrate_encrypt.py`.
+
+Both belong to the per-clinic instance template, not to a live clinic. Until
+they exist: the key is generated once per clinic, stored in the vault the same
+day the account is made, and never replaced.
